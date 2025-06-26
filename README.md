@@ -1,0 +1,2 @@
+# occQt_robot
+一款基于Qt框架和OpenCASCADE几何内核的工业机器人仿真软件
