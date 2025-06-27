@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>TCPServer</class>
+ <widget class="QMainWindow" name="TCPServer">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>542</width>
+    <height>369</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>系统通讯</string>
+  </property>
+  <widget class="QWidget" name="centralwidget">
+   <layout class="QGridLayout" name="gridLayout">
+    <item row="0" column="0">
+     <layout class="QVBoxLayout" name="verticalLayout">
+      <item>
+       <layout class="QHBoxLayout" name="horizontalLayout_2">
+        <item>
+         <widget class="QLabel" name="label">
+          <property name="text">
+           <string>监听地址</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QComboBox" name="comboIP">
+          <item>
+           <property name="text">
+            <string>127.0.0.1</string>
+           </property>
+          </item>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="label_2">
+          <property name="text">
+           <string>监听端口</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QSpinBox" name="spinPort">
+          <property name="maximum">
+           <number>100000</number>
+          </property>
+          <property name="value">
+           <number>1200</number>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="label_3">
+          <property name="text">
+           <string>抬枪高度</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QSpinBox" name="spinBox">
+          <property name="suffix">
+           <string>mm</string>
+          </property>
+          <property name="minimum">
+           <number>0</number>
+          </property>
+          <property name="maximum">
+           <number>10000</number>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="horizontalLayout_4">
+        <item>
+         <widget class="QLineEdit" name="editMsg"/>
+        </item>
+        <item>
+         <widget class="QPushButton" name="btnSend">
+          <property name="text">
+           <string>发送信息</string>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+      <item>
+       <widget class="QPlainTextEdit" name="plainTextEdit"/>
+      </item>
+     </layout>
+    </item>
+   </layout>
+  </widget>
+  <widget class="QMenuBar" name="menuBar">
+   <property name="geometry">
+    <rect>
+     <x>0</x>
+     <y>0</y>
+     <width>542</width>
+     <height>29</height>
+    </rect>
+   </property>
+  </widget>
+  <widget class="QStatusBar" name="statusBar"/>
+  <widget class="QToolBar" name="toolBar">
+   <property name="windowTitle">
+    <string>toolBar</string>
+   </property>
+   <attribute name="toolBarArea">
+    <enum>TopToolBarArea</enum>
+   </attribute>
+   <attribute name="toolBarBreak">
+    <bool>false</bool>
+   </attribute>
+   <addaction name="actStart"/>
+   <addaction name="actStop"/>
+   <addaction name="actClear"/>
+   <addaction name="actionResend"/>
+   <addaction name="separator"/>
+   <addaction name="actQuit"/>
+  </widget>
+  <action name="actStart">
+   <property name="icon">
+    <iconset resource="occqt.qrc">
+     <normaloff>:/Resources/620.bmp</normaloff>:/Resources/620.bmp</iconset>
+   </property>
+   <property name="text">
+    <string>开始监听</string>
+   </property>
+   <property name="toolTip">
+    <string>开始监听</string>
+   </property>
+  </action>
+  <action name="actStop">
+   <property name="icon">
+    <iconset resource="occqt.qrc">
+     <normaloff>:/Mine/TCPServer/images/624.bmp</normaloff>:/Mine/TCPServer/images/624.bmp</iconset>
+   </property>
+   <property name="text">
+    <string>停止监听</string>
+   </property>
+   <property name="toolTip">
+    <string>停止监听</string>
+   </property>
+  </action>
+  <action name="actClear">
+   <property name="icon">
+    <iconset resource="occqt.qrc">
+     <normaloff>:/Mine/TCPServer/images/212.bmp</normaloff>:/Mine/TCPServer/images/212.bmp</iconset>
+   </property>
+   <property name="text">
+    <string>清空文本框</string>
+   </property>
+   <property name="toolTip">
+    <string>清空文本框</string>
+   </property>
+  </action>
+  <action name="actQuit">
+   <property name="icon">
+    <iconset resource="occqt.qrc">
+     <normaloff>:/Mine/TCPServer/images/132.bmp</normaloff>:/Mine/TCPServer/images/132.bmp</iconset>
+   </property>
+   <property name="text">
+    <string>退出</string>
+   </property>
+   <property name="toolTip">
+    <string>退出</string>
+   </property>
+  </action>
+  <action name="actionResend">
+   <property name="icon">
+    <iconset resource="occqt.qrc">
+     <normaloff>:/Resources/重新发送.png</normaloff>:/Resources/重新发送.png</iconset>
+   </property>
+   <property name="text">
+    <string>重新发送</string>
+   </property>
+   <property name="toolTip">
+    <string>重新发送</string>
+   </property>
+  </action>
+ </widget>
+ <resources>
+  <include location="occqt.qrc"/>
+ </resources>
+ <connections/>
+</ui>
