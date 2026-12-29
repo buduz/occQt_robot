@@ -8,7 +8,9 @@
 
 class QGroupBox;
 class QLineEdit;
-class occQt;
+class OccView;
+struct newModel;
+class AIS_Line;
 class robot;
 
 class PathPlanning : public QDialog
@@ -16,7 +18,11 @@ class PathPlanning : public QDialog
     Q_OBJECT
 
 public:
-    explicit PathPlanning(QWidget *parent, robot *arm, occQt *window);
+    explicit PathPlanning(QWidget *parent, robot &arm, const QVector<newModel> &models);
+signals:
+    void planningStarted();
+    void pathLineCreated(const Handle(AIS_Line) &line);
+
 
 private:
     void run(const planning::Parameters &parameters, bool benchmark);
@@ -25,7 +31,7 @@ private:
     void drawPath(const planning::Path &path, bool optimized);
 
     robot *arm;
-    occQt *window;
+    const QVector<newModel> &models;
     QVector<Handle(AIS_InteractiveObject)> searchGraphics;
 
     QGroupBox *results;

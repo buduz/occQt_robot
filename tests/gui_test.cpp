@@ -62,7 +62,7 @@ void run()
     dialogs.first()->reject();
     dialogs.last()->accept();
     events();
-    require(tree->topLevelItemCount()==1 && window.currentExistModel.size()==1,"commit one preview");
+    require(tree->topLevelItemCount()==1 && window.shapeCount()==1,"commit one preview");
     tree->itemClicked(tree->topLevelItem(0),0);
 
     trigger("actionXB7");
@@ -121,12 +121,12 @@ void run()
     for (auto *input : planner->findChildren<QSpinBox*>())
         input->setValue(input->suffix()=="%" ? 100 : 5);
     planner->findChild<QPushButton*>()->click();
-    require(!window.plannedPathLines.isEmpty(),"deterministic RRT route");
+    require(window.hasPlannedPath(),"deterministic RRT route");
     planner->close();
     events();
     trigger("actionsimulate");
     trigger("actionsetStartPoint");
-    require(window.plannedPathLines.isEmpty(),"new start clears route");
+    require(!window.hasPlannedPath(),"new start clears route");
     window.close();
 }
 } // namespace

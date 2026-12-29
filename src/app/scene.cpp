@@ -14,14 +14,14 @@
 #include <QTreeWidget>
 #include <stdexcept>
 
-namespace {
-void removeModel(OccView &view, const robot &model)
+void occQt::removeModel(const robot &model)
 {
     for (const auto &shape : model.displinks)
-        view.getContext()->Remove(shape,false);
-    delete model.treeItem;
+        myOccView->getContext()->Remove(shape,false);
+    delete modelNodes.take(&model);
 }
 
+namespace {
 void saveShapes(QWidget *parent, const QString &name, const QVector<TopoDS_Shape> &shapes)
 {
     QString path = QFileDialog::getSaveFileName(parent,QObject::tr("导出 STEP"),name,"STEP (*.stp)");
@@ -62,11 +62,11 @@ void occQt::clearRobot()
     poseDock = nullptr;
     for (const auto &seam : currentRobot->myweldSeam)
         myOccView->getContext()->Remove(seam.aisLine,false);
-    for (const auto &model : equipment) removeModel(*myOccView,*model);
+    for (const auto &model : equipment) removeModel(*model);
     equipment.clear();
-    if (tool) removeModel(*myOccView,*tool);
+    if (tool) removeModel(*tool);
     tool.reset();
-    removeModel(*myOccView,*currentRobot);
+    removeModel(*currentRobot);
     currentRobot.reset();
 }
 
@@ -86,19 +86,15 @@ void occQt::loadModel(const QString &folder, const QString &kind)
             createTreeNode(currentRobot.get());
         } else if (kind=="endtool") {
             clearPath();
-            if (tool) removeModel(*myOccView,*tool);
+            if (tool) removeModel(*tool);
             tool = std::move(model);
             currentRobot->tool = tool.get();
-            currentRobot->isHaveTool = true;
             currentRobot->dispTool();
-            currentRobot->updataTeachWidget2();
-            currentRobot->updataCurrentPosDock();
             createTreeNode(tool.get());
         } else if (editWorkpiecePose(this, *model)) {
             if (weldWindow) weldWindow->close();
             equipment.push_back(std::move(model));
             currentRobot->equipment.append(equipment.back().get());
-            currentRobot->isHaveEquipment = true;
             createTreeNode(equipment.back().get());
             invalidatePlan();
         }

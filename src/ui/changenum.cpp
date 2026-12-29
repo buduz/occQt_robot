@@ -50,14 +50,10 @@ void ChangeNum::applyValue(double value)
         }
         QVector<double> joints;
         if (!arm.solveTarget(tcp, joints)) {
-            arm.updataTeachWidget2();
+            setNum(mode==Mode::Translation ? arm.TCP.Value(axis+1,4)*1000 : qRadiansToDegrees(arm.rpy[axis]));
             return;
         }
         arm.currentQ = joints;
     }
     arm.dispLinks();
-    if (mode != Mode::Joint)
-        arm.updataTeachWidget1();
-    arm.updataTeachWidget2();
-    arm.updataCurrentPosDock();
 }

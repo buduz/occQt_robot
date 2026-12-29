@@ -5,7 +5,8 @@
 #include <QString>
 #include <QVector>
 
-class occQt;
+#include <functional>
+class OccView;
 
 struct newModel
 {
@@ -15,11 +16,12 @@ struct newModel
 
 namespace Modeling
 {
-void makeBox(occQt *window, QVector<newModel> &models);
-void makeCone(occQt *window, QVector<newModel> &models);
-void makeSphere(occQt *window, QVector<newModel> &models);
-void makeCylinder(occQt *window, QVector<newModel> &models);
-void makeTorus(occQt *window, QVector<newModel> &models);
+using OnCreated = std::function<void(newModel)>;
+void makeBox(OccView *view, OnCreated created);
+void makeCone(OccView *view, OnCreated created);
+void makeSphere(OccView *view, OnCreated created);
+void makeCylinder(OccView *view, OnCreated created);
+void makeTorus(OccView *view, OnCreated created);
 } // namespace Modeling
 
 #endif // MODELING_H

@@ -2,7 +2,6 @@
 
 #include "configurationreader.h"
 #include "readmodel.h"
-#include "teachwidget.h"
 
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
@@ -34,15 +33,6 @@ QString linkFile(const QDir &directory, int index, const QString &fileType)
                                  .toStdString());
 }
 
-// The UI displays millimetres and degrees while poses use metres and radians.
-kinematics::Joints displayedPose(const gp_Trsf &tcp)
-{
-    const Eigen::Matrix4d transform = RelatedMath::occ2eigen(tcp);
-    kinematics::Joints values;
-    values.head<3>() = transform.topRightCorner<3, 1>().transpose() * 1000;
-    values.tail<3>() = RelatedMath::tr2rpy(transform, "xyz", true).transpose();
-    return values;
-}
 } // namespace
 
 robot::robot(const QString &filePath, OccView *occView) : filePath(filePath), myoccView(occView)
@@ -67,31 +57,19 @@ robot::robot(const QString &filePath, OccView *occView) : filePath(filePath), my
         for (double velocity : velmax)
             accelmax.append(velocity / 0.1);
     }
-    readAllLinks(filePath.toUtf8().constData());
+    readAllLinks();
 }
 
-TopoDS_Shape robot::readSingleLink(Standard_CString path) const
+void robot::readAllLinks()
 {
-    if (modelFileType.compare("stl", Qt::CaseInsensitive) == 0)
-    {
-        return ReadModel::readStlModel(path);
-    }
-    if (modelFileType.compare("step", Qt::CaseInsensitive) == 0)
-    {
-        return ReadModel::readStepModel(path);
-    }
-    throw std::runtime_error(("Unsupported model type: " + modelFileType).toStdString());
-}
-
-void robot::readAllLinks(Standard_CString path)
-{
-    const QDir directory(QDir(QString::fromUtf8(path)).filePath(modelFileType.toLower()));
+    const QDir directory(QDir(filePath).filePath(modelFileType.toLower()));
+    const auto read = modelFileType.toLower()=="stl" ? ReadModel::readStlModel : ReadModel::readStepModel;
     QVector<TopoDS_Shape> shapes;
     QVector<Handle(AIS_Shape)> presentations;
     for (int i = 0; i <= DOF; ++i)
     {
         const QString file = linkFile(directory, i, modelFileType);
-        const TopoDS_Shape shape = readSingleLink(file.toUtf8().constData());
+        const TopoDS_Shape shape = read(file.toUtf8().constData());
         shapes.append(shape);
         presentations.append(new AIS_Shape(shape));
     }
@@ -120,14 +98,14 @@ Eigen::Matrix4d robot::forwardkinematic(const QVector<double> &q, bool isTCP) co
 {
     const auto frames = kinematics::forward(dhParameters(), RelatedMath::jointValues(q),
                                             RelatedMath::occ2eigen(T0));
-    if (isTCP && isHaveTool && tool)
+    if (isTCP && tool)
         return frames.back() * RelatedMath::occ2eigen(tool->T0);
     return frames.back();
 }
 
 Eigen::Matrix4d robot::flangeFromTcp(const Eigen::Matrix4d &tcp) const
 {
-    if (isHaveTool && tool)
+    if (tool)
         return tcp * RelatedMath::occ2eigen(tool->T0).inverse();
     return tcp;
 }
@@ -160,12 +138,13 @@ void robot::displayLink(int index, const gp_Trsf &transform)
 void robot::updateToolPose()
 {
     TCP = T06;
-    if (isHaveTool && tool)
+    if (tool)
     {
         tool->displayLink(0, T06);
         TCP = T06 * tool->T0;
     }
     rpy = RelatedMath::tr2rpy(RelatedMath::occ2eigen(TCP));
+    emit poseChanged();
 }
 
 void robot::dispLinks()
@@ -195,15 +174,6 @@ void robot::dispTool()
     myoccView->Redraw();
 }
 
-void robot::disEquipment()
-{
-    if (equipment.isEmpty())
-        return;
-    robot *model = equipment.last();
-    model->displayLink(0, model->T0);
-    myoccView->Redraw();
-}
-
 void robot::clearMotionTrace()
 {
     for (const auto &segment : motionTrace)
@@ -215,10 +185,6 @@ void robot::drawMotionStep()
 {
     const gp_Pnt previous(TCP.TranslationPart());
     dispLinks();
-    updataTeachWidget1();
-    updataTeachWidget2();
-    updataCurrentPosDock();
-
     const gp_Pnt current(TCP.TranslationPart());
     if (current.Distance(previous) > Precision::Confusion())
     {
@@ -291,7 +257,7 @@ void robot::MoveJ(const Eigen::Matrix4d &targetTcp)
         moveJoints(targetQ, 1.0);
 }
 
-bool robot::MoveL(const Eigen::Matrix4d &targetTcp, bool /*isPriorityComputationSequence*/)
+bool robot::MoveL(const Eigen::Matrix4d &targetTcp)
 {
     constexpr double stepLength = 0.005; // metres
     const Eigen::Matrix4d start = RelatedMath::occ2eigen(TCP);
@@ -313,54 +279,6 @@ bool robot::MoveL(const Eigen::Matrix4d &targetTcp, bool /*isPriorityComputation
         drawMotionStep();
     }
     return true;
-}
-
-void robot::getTeach(teachWidget *joints, teachWidget *pose)
-{
-    teachwidget1 = joints;
-    teachwidget2 = pose;
-}
-
-void robot::getCurrentPosDock(QTableWidget *table)
-{
-    TableQWidget = table;
-}
-
-void robot::updataTeachWidget1()
-{
-    if (!teachwidget1)
-        return;
-    for (int i = 0; i < DOF; ++i)
-    {
-        teachwidget1->setValue(i, qRadiansToDegrees(currentQ.at(i)));
-    }
-}
-
-void robot::updataTeachWidget2()
-{
-    if (!teachwidget2)
-        return;
-    const auto values = displayedPose(TCP);
-    for (int i = 0; i < values.size(); ++i)
-        teachwidget2->setValue(i, values[i]);
-}
-
-void robot::updataCurrentPosDock()
-{
-    if (!TableQWidget)
-        return;
-    const auto values = displayedPose(TCP);
-    for (int i = 0; i < values.size(); ++i)
-    {
-        auto *item = TableQWidget->item(1, i);
-        if (!item)
-        {
-            item = new QTableWidgetItem;
-            item->setTextAlignment(Qt::AlignCenter);
-            TableQWidget->setItem(1, i, item);
-        }
-        item->setText(QString::number(values[i], 'f', 3));
-    }
 }
 
 void robot::setWeldSeam(weldSeam seam)

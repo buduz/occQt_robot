@@ -89,7 +89,12 @@ void occQt::openPathPlanning()
         return;
     }
     currentRobot->setPathPoints(route);
-    new PathPlanning(this,currentRobot.get(),this);
+    auto *planner = new PathPlanning(this, *currentRobot, currentExistModel);
+    connect(planner,&PathPlanning::planningStarted,this,&occQt::invalidatePlan);
+    connect(planner,&PathPlanning::pathLineCreated,this,[this](const Handle(AIS_Line) &line) {
+        plannedPathLines.append(line);
+    });
+    planner->show();
 }
 
 void occQt::openTransmitPoint()
@@ -108,9 +113,6 @@ void occQt::on_actioninit_triggered()
     for (int i=0; i<6; ++i)
         currentRobot->currentQ[i] = qDegreesToRadians(degrees[i]);
     currentRobot->dispLinks();
-    currentRobot->updataTeachWidget1();
-    currentRobot->updataTeachWidget2();
-    currentRobot->updataCurrentPosDock();
 }
 
 void occQt::on_actionsimulate_triggered()
@@ -124,9 +126,6 @@ void occQt::on_actionsimulate_triggered()
     currentRobot->clearMotionTrace();
     currentRobot->currentQ = pathPoints.first().Q;
     currentRobot->dispLinks();
-    currentRobot->updataTeachWidget1();
-    currentRobot->updataTeachWidget2();
-    currentRobot->updataCurrentPosDock();
     auto target = currentRobot->forwardkinematic(pathPoints.first().Q);
     for (int i = 1; i < currentRobot->myGOPath.size(); ++i) {
         const auto &point = currentRobot->myGOPath.at(i);

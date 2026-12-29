@@ -11,8 +11,6 @@ changeT0::changeT0(QWidget *parent, robot &arm) : QWidget(parent), ui(new Ui::ch
                                          ui->doubleSpinBoxZ->value()/1000));
         arm.isHaveDrawBase = false;
         arm.dispLinks();
-        arm.updataTeachWidget2();
-        arm.updataCurrentPosDock();
         emit baseMoved();
     };
     int axis = 1;

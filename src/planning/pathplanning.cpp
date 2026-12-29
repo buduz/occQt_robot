@@ -1,7 +1,6 @@
 #include "pathplanning.h"
 
 #include "modeling.h"
-#include "occQt.h"
 #include "occView.h"
 #include "robot.h"
 
@@ -55,7 +54,7 @@ public:
     {
         if (arm.DOF != 6 || arm.links.size() < 7 || arm.myPathPoints.size() < 2 ||
             arm.myPathPoints.first().Q.size() != 6 ||
-            (arm.isHaveTool && (!arm.tool || arm.tool->links.isEmpty())))
+            (arm.tool && arm.tool->links.isEmpty()))
             throw std::runtime_error("请检查六轴机器人、工具和起点关节角。");
 
         tcp = arm.forwardkinematic(arm.myPathPoints.first().Q);
@@ -91,7 +90,7 @@ public:
             if (intersects(arm.links[i], transforms[i], obstacles))
                 return false;
         }
-        return !arm.isHaveTool ||
+        return !arm.tool ||
                !intersects(arm.tool->links.first(), transforms.last(), obstacles);
     }
 
@@ -163,14 +162,9 @@ Handle(AIS_Line) lineBetween(const QVector3D &from, const QVector3D &to, Quantit
 
 } // namespace
 
-PathPlanning::PathPlanning(QWidget *parent, robot *arm, occQt *window)
-    : QDialog(parent), arm(arm), window(window)
+PathPlanning::PathPlanning(QWidget *parent, robot &model, const QVector<newModel> &models)
+    : QDialog(parent), arm(&model), models(models)
 {
-    if (!arm || !window || !window->myOccView)
-    {
-        deleteLater();
-        return;
-    }
     setWindowTitle("路径规划");
     setAttribute(Qt::WA_DeleteOnClose);
     setWindowModality(Qt::WindowModal);
@@ -241,7 +235,6 @@ PathPlanning::PathPlanning(QWidget *parent, robot *arm, occQt *window)
                 start->setEnabled(true);
             });
     connect(this, &QDialog::finished, this, &PathPlanning::clearSearchGraphics);
-    show();
 }
 
 void PathPlanning::run(const planning::Parameters &parameters, bool benchmark)
@@ -251,9 +244,9 @@ void PathPlanning::run(const planning::Parameters &parameters, bool benchmark)
     results->setTitle("路径规划结果");
     clearSearchGraphics();
     if (!benchmark)
-        window->invalidatePlan();
+        emit planningStarted();
 
-    const RobotPoseCheck check(*arm, window->currentExistModel);
+    const RobotPoseCheck check(*arm, models);
     planning::Path waypoints;
     for (const auto &point : arm->myPathPoints)
         waypoints.append(point.position);
@@ -299,7 +292,7 @@ void PathPlanning::run(const planning::Parameters &parameters, bool benchmark)
             arm->setGOPath(path.optimized);
         }
     }
-    window->myOccView->Redraw();
+    arm->myoccView->Redraw();
     if (benchmark)
         results->setTitle(
             QString("成功 %1/%2 次，以下为成功样本均值").arg(stats.successes).arg(completed));
@@ -320,9 +313,9 @@ void PathPlanning::run(const planning::Parameters &parameters, bool benchmark)
 void PathPlanning::clearSearchGraphics()
 {
     for (const auto &item : searchGraphics)
-        window->myOccView->getContext()->Remove(item, Standard_False);
+        arm->myoccView->getContext()->Remove(item, Standard_False);
     searchGraphics.clear();
-    window->myOccView->Redraw();
+    arm->myoccView->Redraw();
 }
 
 void PathPlanning::drawExpansion(const QVector3D &from, const QVector3D &point, bool accepted)
@@ -330,12 +323,12 @@ void PathPlanning::drawExpansion(const QVector3D &from, const QVector3D &point, 
     const auto color = accepted ? Quantity_NOC_BLUE : Quantity_NOC_GREEN;
     Handle(AIS_Point) marker = new AIS_Point(geometryPoint(point));
     marker->Attributes()->SetPointAspect(new Prs3d_PointAspect(Aspect_TOM_BALL, color, 1));
-    window->myOccView->getContext()->Display(marker, Standard_False);
+    arm->myoccView->getContext()->Display(marker, Standard_False);
     searchGraphics.append(marker);
     if (accepted && from.distanceToPoint(point) > Precision::Confusion())
     {
         const auto line = lineBetween(from, point, color);
-        window->myOccView->getContext()->Display(line, Standard_False);
+        arm->myoccView->getContext()->Display(line, Standard_False);
         searchGraphics.append(line);
     }
 }
@@ -348,9 +341,9 @@ void PathPlanning::drawPath(const planning::Path &path, bool optimized)
             continue;
         const auto line =
             lineBetween(path[i - 1], path[i], optimized ? Quantity_NOC_YELLOW : Quantity_NOC_RED);
-        window->myOccView->getContext()->Display(line, Standard_False);
+        arm->myoccView->getContext()->Display(line, Standard_False);
         if (optimized)
-            window->plannedPathLines.append(line);
+            emit pathLineCreated(line);
         else
             searchGraphics.append(line);
     }

@@ -1,6 +1,5 @@
 #include "modeling.h"
 
-#include "occQt.h"
 #include "occView.h"
 
 #include <AIS_InteractiveContext.hxx>
@@ -33,10 +32,10 @@ class PrimitiveDialog final : public QDialog
 public:
     using ShapeBuilder = std::function<TopoDS_Shape(const gp_Ax2 &)>;
 
-    PrimitiveDialog(occQt *window, QVector<newModel> &models, const QString &name,
+    PrimitiveDialog(OccView *view, Modeling::OnCreated created, const QString &name,
                     const QString &positionLabel)
-        : QDialog(window->myOccView), window_(window), models_(models), name_(name),
-          context_(window->myOccView->getContext())
+        : QDialog(view), view_(view), created_(created), name_(name),
+          context_(view->getContext())
     {
         setAttribute(Qt::WA_DeleteOnClose);
         setWindowTitle(tr("构造%1").arg(name));
@@ -82,7 +81,7 @@ public:
         build_ = build;
         constraint_ = constraint;
         updatePreview();
-        window_->myOccView->fitAll();
+        view_->fitAll();
         show();
     }
 
@@ -159,14 +158,13 @@ private:
             return;
 
         context_->UnsetTransparency(preview_, Standard_True);
-        models_.append(newModel{preview_, name_ + QString::number(models_.size() + 1)});
+        created_(newModel{preview_,name_});
         preview_.Nullify();
-        window_->createTreeNode();
         QDialog::accept();
     }
 
-    occQt *window_;
-    QVector<newModel> &models_;
+    OccView *view_;
+    Modeling::OnCreated created_;
     QString name_;
     Handle(AIS_InteractiveContext) context_;
     Handle(AIS_Shape) preview_;
@@ -181,9 +179,9 @@ private:
 };
 } // namespace
 
-void Modeling::makeBox(occQt *window, QVector<newModel> &models)
+void Modeling::makeBox(OccView *view, Modeling::OnCreated created)
 {
-    auto *dialog = new PrimitiveDialog(window, models, "立方体", "起点位置");
+    auto *dialog = new PrimitiveDialog(view, created, "立方体", "起点位置");
     auto *length = dialog->length("长");
     auto *width = dialog->length("宽");
     auto *height = dialog->length("高");
@@ -196,9 +194,9 @@ void Modeling::makeBox(occQt *window, QVector<newModel> &models)
         });
 }
 
-void Modeling::makeCone(occQt *window, QVector<newModel> &models)
+void Modeling::makeCone(OccView *view, Modeling::OnCreated created)
 {
-    auto *dialog = new PrimitiveDialog(window, models, "圆锥或圆台", "底面中心位置");
+    auto *dialog = new PrimitiveDialog(view, created, "圆锥或圆台", "底面中心位置");
     auto *base = dialog->length("底面半径", 0.1, 0);
     auto *top = dialog->length("顶面半径", 0, 0);
     auto *height = dialog->length("高");
@@ -212,17 +210,17 @@ void Modeling::makeCone(occQt *window, QVector<newModel> &models)
         "底面半径和顶面半径不能相同。");
 }
 
-void Modeling::makeSphere(occQt *window, QVector<newModel> &models)
+void Modeling::makeSphere(OccView *view, Modeling::OnCreated created)
 {
-    auto *dialog = new PrimitiveDialog(window, models, "球体", "球心位置");
+    auto *dialog = new PrimitiveDialog(view, created, "球体", "球心位置");
     auto *radius = dialog->length("半径");
     dialog->showPreview([=](const gp_Ax2 &axis)
                         { return BRepPrimAPI_MakeSphere(axis, radius->value()).Shape(); });
 }
 
-void Modeling::makeCylinder(occQt *window, QVector<newModel> &models)
+void Modeling::makeCylinder(OccView *view, Modeling::OnCreated created)
 {
-    auto *dialog = new PrimitiveDialog(window, models, "圆柱或圆盘", "底面中心位置");
+    auto *dialog = new PrimitiveDialog(view, created, "圆柱或圆盘", "底面中心位置");
     auto *radius = dialog->length("底面半径");
     auto *height = dialog->length("高");
     auto *angle = dialog->sweepAngle();
@@ -235,9 +233,9 @@ void Modeling::makeCylinder(occQt *window, QVector<newModel> &models)
         });
 }
 
-void Modeling::makeTorus(occQt *window, QVector<newModel> &models)
+void Modeling::makeTorus(OccView *view, Modeling::OnCreated created)
 {
-    auto *dialog = new PrimitiveDialog(window, models, "圆环", "圆环中心位置");
+    auto *dialog = new PrimitiveDialog(view, created, "圆环", "圆环中心位置");
     auto *major = dialog->length("主半径", 0.3);
     auto *minor = dialog->length("管半径");
     auto *angle = dialog->sweepAngle();

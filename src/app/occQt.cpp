@@ -23,6 +23,7 @@
 #include <QTableWidget>
 #include <QToolBar>
 #include <QTreeWidget>
+#include <QtMath>
 
 occQt::occQt(QWidget *parent) : QMainWindow(parent), ui(new Ui::occQtClass)
 {
@@ -78,8 +79,14 @@ void occQt::createActions( void )
         myOccView->getContext()->SetDisplayMode(AIS_WireFrame,true);
     });
 
-    const auto primitive = [this](QAction *action, void (*create)(occQt *, QVector<newModel> &)) {
-        connect(action, &QAction::triggered, this, [this, create] { create(this, currentExistModel); });
+    const auto primitive = [this](QAction *action, void (*create)(OccView *, Modeling::OnCreated)) {
+        connect(action, &QAction::triggered, this, [this, create] {
+            create(myOccView, [this](newModel model) {
+                model.Id += QString::number(currentExistModel.size()+1);
+                currentExistModel.append(model);
+                createTreeNode();
+            });
+        });
     };
     const auto example = [this](QAction *action, void (*draw)(const Handle(AIS_InteractiveContext) &)) {
         connect(action, &QAction::triggered, this, [this, draw] {
@@ -210,6 +217,9 @@ void occQt::initPositionDock()
         auto *item = new QTableWidgetItem(headers[i]);
         item->setTextAlignment(Qt::AlignCenter);
         positionTable->setItem(0,i,item);
+        auto *value = new QTableWidgetItem;
+        value->setTextAlignment(Qt::AlignCenter);
+        positionTable->setItem(1,i,value);
     }
     dock->setMaximumHeight(122);
     dock->setWidget(positionTable);
@@ -230,11 +240,17 @@ void occQt::initTeach()
     auto *joints = makeDock(tr("关节角"), teachWidget::Panel::Joints, jointDock);
     auto *pose = makeDock(tr("位姿"), teachWidget::Panel::Pose, poseDock);
     connect(joints, &teachWidget::baseMoved, this, &occQt::clearPath);
-    currentRobot->getTeach(joints,pose);
-    currentRobot->getCurrentPosDock(positionTable);
-    currentRobot->updataTeachWidget1();
-    currentRobot->updataTeachWidget2();
-    currentRobot->updataCurrentPosDock();
+    const auto updatePanels = [this, joints, pose] {
+        const auto tcp = RelatedMath::occ2eigen(currentRobot->TCP);
+        for (int i=0; i<6; ++i) {
+            joints->setValue(i,qRadiansToDegrees(currentRobot->currentQ.at(i)));
+            const double value = i<3 ? tcp(i,3)*1000 : qRadiansToDegrees(currentRobot->rpy[i-3]);
+            pose->setValue(i,value);
+            positionTable->item(1,i)->setText(QString::number(value,'f',3));
+        }
+    };
+    connect(currentRobot.get(), &robot::poseChanged, this, updatePanels);
+    updatePanels();
 }
 
 void occQt::openTeach()
@@ -271,20 +287,21 @@ void occQt::createTreeNode(robot *model)
         node->setData(0, Qt::UserRole, index);
         return;
     }
+    auto &node = modelNodes[model];
     if (model == tool.get()) {
-        model->treeItem = new QTreeWidgetItem(currentRobot->treeItem,{model->robotName});
-        model->treeItem->setIcon(0,QIcon(":/Resources/tree末端执行器.png"));
+        node = new QTreeWidgetItem(modelNodes.value(currentRobot.get()),{model->robotName});
+        node->setIcon(0,QIcon(":/Resources/tree末端执行器.png"));
     } else {
-        model->treeItem = new QTreeWidgetItem(tree,{model->robotName});
+        node = new QTreeWidgetItem(tree,{model->robotName});
         if (model == currentRobot.get()) {
-            model->treeItem->setIcon(0,QIcon(":/Resources/tree机械臂.png"));
+            node->setIcon(0,QIcon(":/Resources/tree机械臂.png"));
             for (int i=0; i<model->links.size(); ++i) {
-                auto *link = new QTreeWidgetItem(model->treeItem,{QString("link%1").arg(i)});
+                auto *link = new QTreeWidgetItem(node,{QString("link%1").arg(i)});
                 link->setIcon(0,QIcon(":/Resources/tree关节.png"));
                 link->setData(0,Qt::UserRole,i);
             }
         } else {
-            model->treeItem->setIcon(0,QIcon(":/Resources/tree工件.png"));
+            node->setIcon(0,QIcon(":/Resources/tree工件.png"));
         }
     }
     tree->expandAll();
@@ -298,15 +315,15 @@ void occQt::onTreeWidgetItemClicked(QTreeWidgetItem *item)
         const auto &shapes = currentExistModel;
         const auto shape = item->parent() ? currentRobot->displinks.at(index.toInt()) : shapes.at(index.toInt()).shape;
         context->SetSelected(shape, true);
-    } else if (tool && item == tool->treeItem) {
+    } else if (tool && item == modelNodes.value(tool.get())) {
         context->SetSelected(tool->displinks.first(), true);
-    } else if (currentRobot && item == currentRobot->treeItem) {
+    } else if (currentRobot && item == modelNodes.value(currentRobot.get())) {
         context->ClearSelected(false);
         for (const auto &shape : currentRobot->displinks)
             context->AddOrRemoveSelected(shape,false);
         context->UpdateCurrentViewer();
     } else {
         for (const auto &model : equipment)
-            if (item == model->treeItem) context->SetSelected(model->displinks.first(),true);
+            if (item == modelNodes.value(model.get())) context->SetSelected(model->displinks.first(),true);
     }
 }

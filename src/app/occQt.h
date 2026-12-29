@@ -4,6 +4,7 @@
 #include "modeling.h"
 #include "robottypes.h"
 #include <QMainWindow>
+#include <QHash>
 #include <QPointer>
 #include <memory>
 #include <vector>
@@ -24,6 +25,12 @@ public:
     explicit occQt(QWidget *parent = nullptr);
     ~occQt() override;
 
+    bool hasPlannedPath() const { return !plannedPathLines.isEmpty(); }
+    int shapeCount() const { return currentExistModel.size(); }
+
+private:
+    void removeModel(const robot &model);
+    QHash<const robot*,QTreeWidgetItem*> modelNodes;
     void createTreeNode(robot *model = nullptr);
     void invalidatePlan();
     QVector<newModel> currentExistModel;
