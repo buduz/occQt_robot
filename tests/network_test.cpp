@@ -1,4 +1,4 @@
-#include "pointprotocol.h"
+#include "point_protocol.h"
 
 #include <iostream>
 #include <limits>

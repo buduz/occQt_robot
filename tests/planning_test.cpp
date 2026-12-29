@@ -1,4 +1,4 @@
-#include "rrtplanner.h"
+#include "rrt_planner.h"
 
 #include <cmath>
 #include <iostream>

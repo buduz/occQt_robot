@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>BaseEditor</class>
+ <widget class="QWidget" name="BaseEditor">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>390</width>
+    <height>45</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>Form</string>
+  </property>
+  <property name="layoutDirection">
+   <enum>Qt::LeftToRight</enum>
+  </property>
+  <property name="autoFillBackground">
+   <bool>true</bool>
+  </property>
+  <widget class="QDoubleSpinBox" name="doubleSpinBoxX">
+   <property name="enabled">
+    <bool>true</bool>
+   </property>
+   <property name="geometry">
+    <rect>
+     <x>0</x>
+     <y>10</y>
+     <width>130</width>
+     <height>30</height>
+    </rect>
+   </property>
+   <property name="prefix">
+    <string>X:</string>
+   </property>
+   <property name="suffix">
+    <string>mm</string>
+   </property>
+   <property name="minimum">
+    <double>-2000.000000000000000</double>
+   </property>
+   <property name="maximum">
+    <double>2000.000000000000000</double>
+   </property>
+  </widget>
+  <widget class="QDoubleSpinBox" name="doubleSpinBoxY">
+   <property name="geometry">
+    <rect>
+     <x>130</x>
+     <y>10</y>
+     <width>130</width>
+     <height>30</height>
+    </rect>
+   </property>
+   <property name="prefix">
+    <string>Y:</string>
+   </property>
+   <property name="suffix">
+    <string>mm</string>
+   </property>
+   <property name="minimum">
+    <double>-2000.000000000000000</double>
+   </property>
+   <property name="maximum">
+    <double>2000.000000000000000</double>
+   </property>
+  </widget>
+  <widget class="QDoubleSpinBox" name="doubleSpinBoxZ">
+   <property name="geometry">
+    <rect>
+     <x>260</x>
+     <y>10</y>
+     <width>130</width>
+     <height>30</height>
+    </rect>
+   </property>
+   <property name="prefix">
+    <string>Z:</string>
+   </property>
+   <property name="suffix">
+    <string>mm</string>
+   </property>
+   <property name="minimum">
+    <double>-2000.000000000000000</double>
+   </property>
+   <property name="maximum">
+    <double>2000.000000000000000</double>
+   </property>
+  </widget>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

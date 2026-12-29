@@ -1,4 +1,4 @@
-QT += widgets network opengl
+QT += widgets network
 TARGET = occQt
 TEMPLATE = app
 CONFIG += c++11

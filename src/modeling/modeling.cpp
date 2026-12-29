@@ -1,6 +1,6 @@
 #include "modeling.h"
 
-#include "occView.h"
+#include "occ_view.h"
 
 #include <AIS_InteractiveContext.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
@@ -34,8 +34,7 @@ public:
 
     PrimitiveDialog(OccView *view, Modeling::OnCreated created, const QString &name,
                     const QString &positionLabel)
-        : QDialog(view), view_(view), created_(created), name_(name),
-          context_(view->getContext())
+        : QDialog(view), view_(view), created_(created), name_(name), context_(view->getContext())
     {
         setAttribute(Qt::WA_DeleteOnClose);
         setWindowTitle(tr("构造%1").arg(name));
@@ -158,7 +157,7 @@ private:
             return;
 
         context_->UnsetTransparency(preview_, Standard_True);
-        created_(newModel{preview_,name_});
+        created_(SceneShape{preview_, name_});
         preview_.Nullify();
         QDialog::accept();
     }

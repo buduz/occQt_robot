@@ -1,4 +1,4 @@
-#include "ptextract.h"
+#include "step_workpiece.h"
 
 #include <QCoreApplication>
 #include <QDebug>
@@ -40,7 +40,7 @@ int main(int argc, char **argv)
         const QString asset = source.filePath("Robot/工件&障碍物/" + name + "/step/link0.STEP");
         const QByteArray original = readFile(asset);
         CHECK(!original.isEmpty() && putFile(path, original));
-        PTExtract model(path);
+        StepWorkpiece model(path);
         if (!model.error().isEmpty())
             qCritical() << name << model.error();
         CHECK(model.error().isEmpty() && model.points().size() >= 2);
@@ -61,7 +61,7 @@ int main(int argc, char **argv)
         CHECK(model.saveTask(task, error));
         const QByteArray once = readFile(path);
         CHECK(model.saveTask(task, error) && readFile(path) == once);
-        PTExtract reloaded(path);
+        StepWorkpiece reloaded(path);
         CHECK(reloaded.error().isEmpty() && reloaded.task().author == task.author);
         CHECK(reloaded.task().seams.size() == task.seams.size());
         CHECK(reloaded.task().seams.last().jointType == "Butt_joint");
@@ -69,7 +69,7 @@ int main(int argc, char **argv)
               once.endsWith(original.mid(original.lastIndexOf("ENDSEC;"))));
         task.seams.clear();
         CHECK(model.saveTask(task, error));
-        PTExtract empty(path);
+        StepWorkpiece empty(path);
         CHECK(empty.error().isEmpty() && empty.hasTask() && empty.task().seams.isEmpty());
         CHECK(putFile(path, original));
         CHECK(!model.saveTask(task, error) && readFile(path) == original);
@@ -85,7 +85,7 @@ int main(int argc, char **argv)
                             "#30=CLOSED_SHELL('',(#9)); #99=MANIFOLD_SOLID_BREP('',#1);\n"
                             "ENDSEC; END-ISO-10303-21;";
     CHECK(putFile(path, data));
-    PTExtract model(path);
+    StepWorkpiece model(path);
     CHECK(model.error().isEmpty() && model.points().size() == 2 && model.pointIndex(302) == 0);
     StepWeldTask task;
     QString error;
@@ -94,7 +94,7 @@ int main(int argc, char **argv)
     task.seams[0].endId = 42;
     CHECK(model.saveTask(task, error));
     CHECK(readFile(path).contains("#303 = WELDTASK"));
-    CHECK(PTExtract(path).error().isEmpty());
+    CHECK(StepWorkpiece(path).error().isEmpty());
 
     for (const QByteArray &invalid :
          QList<QByteArray>{{},
@@ -105,7 +105,7 @@ int main(int argc, char **argv)
                            QByteArray(data).replace("#99=", "#101=WELDTASK(#1,#2,#3); #99=")})
     {
         CHECK(putFile(path, invalid));
-        PTExtract broken(path);
+        StepWorkpiece broken(path);
         CHECK(!broken.error().isEmpty() && !broken.saveTask(task, error) &&
               readFile(path) == invalid);
     }

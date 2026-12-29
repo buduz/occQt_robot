@@ -1,19 +1,10 @@
-/*
-*    Copyright (c) 2018 Shing Liu All Rights Reserved.
-*
-*           File : occQt.cpp
-*         Author : Shing Liu(eryar@163.com)
-*           Date : 2018-01-08 21:00
-*        Version : OpenCASCADE7.2.0 & Qt5.7.1
-*
-*    Description : Qt main window for OpenCASCADE.
-*/
+// Copyright (c) 2018 Shing Liu (eryar@163.com). All Rights Reserved.
 #include "examples.h"
 #include <Geom2d_TrimmedCurve.hxx>
-#include <TopoDS_Wire.hxx>
-#include <TopoDS_Face.hxx>
 #include <TopoDS_Edge.hxx>
+#include <TopoDS_Face.hxx>
 #include <TopoDS_Vertex.hxx>
+#include <TopoDS_Wire.hxx>
 #include <gp_Circ.hxx>
 #include <gp_Elips.hxx>
 #include <gp_Pln.hxx>
@@ -21,47 +12,48 @@
 #include <gp_Lin2d.hxx>
 
 #include <Geom_ConicalSurface.hxx>
-#include <Geom_ToroidalSurface.hxx>
 #include <Geom_CylindricalSurface.hxx>
+#include <Geom_ToroidalSurface.hxx>
 
 #include <GCE2d_MakeSegment.hxx>
 
-#include <TopoDS.hxx>
+#include <TColgp_Array1OfPnt2d.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
-#include <TColgp_Array1OfPnt2d.hxx>
+#include <TopoDS.hxx>
 
 #include <BRepLib.hxx>
 
-#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
-#include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
-#include <BRepBuilderAPI_Transform.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepBuilderAPI_Transform.hxx>
 
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCone.hxx>
-#include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
-#include <BRepPrimAPI_MakeTorus.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepPrimAPI_MakeRevol.hxx>
+#include <BRepPrimAPI_MakeSphere.hxx>
+#include <BRepPrimAPI_MakeTorus.hxx>
 
-#include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepFilletAPI_MakeChamfer.hxx>
+#include <BRepFilletAPI_MakeFillet.hxx>
 
 #include <BRepOffsetAPI_MakePipe.hxx>
 #include <BRepOffsetAPI_ThruSections.hxx>
 
+#include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
-#include <BRepAlgoAPI_Common.hxx>
 
 #include <AIS_Shape.hxx>
 
-namespace Examples {
-void makeFillet(const Handle(AIS_InteractiveContext) &context)
+namespace Examples
+{
+void makeFillet(const Handle(AIS_InteractiveContext) & context)
 {
     gp_Ax2 anAxis;
     anAxis.SetLocation(gp_Pnt(0.0, 50.0, 0.0));
@@ -81,7 +73,7 @@ void makeFillet(const Handle(AIS_InteractiveContext) &context)
     context->Display(anAisShape, Standard_True);
 }
 
-void makeChamfer(const Handle(AIS_InteractiveContext) &context)
+void makeChamfer(const Handle(AIS_InteractiveContext) & context)
 {
     gp_Ax2 anAxis;
     anAxis.SetLocation(gp_Pnt(8.0, 50.0, 0.0));
@@ -106,7 +98,7 @@ void makeChamfer(const Handle(AIS_InteractiveContext) &context)
     context->Display(anAisShape, Standard_True);
 }
 
-void makeExtrude(const Handle(AIS_InteractiveContext) &context)
+void makeExtrude(const Handle(AIS_InteractiveContext) & context)
 {
     // prism a vertex result is an edge.
     TopoDS_Vertex aVertex = BRepBuilderAPI_MakeVertex(gp_Pnt(0.0, 60.0, 0.0));
@@ -146,7 +138,7 @@ void makeExtrude(const Handle(AIS_InteractiveContext) &context)
     context->Display(anAisPrismEllipse, Standard_True);
 }
 
-void makeRevol(const Handle(AIS_InteractiveContext) &context)
+void makeRevol(const Handle(AIS_InteractiveContext) & context)
 {
     gp_Ax1 anAxis;
 
@@ -166,7 +158,8 @@ void makeRevol(const Handle(AIS_InteractiveContext) &context)
     anAxis.SetLocation(gp_Pnt(20.0, 70.0, 0.0));
     anAxis.SetDirection(gp::DY());
 
-    TopoDS_Edge aCircleEdge = BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(gp_Pnt(15.0, 70.0, 0.0), gp::DZ()), 1.5));
+    TopoDS_Edge aCircleEdge =
+        BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(gp_Pnt(15.0, 70.0, 0.0), gp::DZ()), 1.5));
     TopoDS_Wire aCircleWire = BRepBuilderAPI_MakeWire(aCircleEdge);
     TopoDS_Shape aRevolCircle = BRepPrimAPI_MakeRevol(aCircleWire, anAxis, M_PI_2);
     Handle(AIS_Shape) anAisRevolCircle = new AIS_Shape(aRevolCircle);
@@ -175,7 +168,8 @@ void makeRevol(const Handle(AIS_InteractiveContext) &context)
     anAxis.SetLocation(gp_Pnt(30.0, 70.0, 0.0));
     anAxis.SetDirection(gp::DY());
 
-    TopoDS_Edge aEllipseEdge = BRepBuilderAPI_MakeEdge(gp_Elips(gp_Ax2(gp_Pnt(25.0, 70.0, 0.0), gp::DZ()), 3.0, 2.0));
+    TopoDS_Edge aEllipseEdge =
+        BRepBuilderAPI_MakeEdge(gp_Elips(gp_Ax2(gp_Pnt(25.0, 70.0, 0.0), gp::DZ()), 3.0, 2.0));
     TopoDS_Wire aEllipseWire = BRepBuilderAPI_MakeWire(aEllipseEdge);
     TopoDS_Face aEllipseFace = BRepBuilderAPI_MakeFace(gp_Pln(gp::XOY()), aEllipseWire);
     TopoDS_Shape aRevolEllipse = BRepPrimAPI_MakeRevol(aEllipseFace, anAxis, M_PI_4);
@@ -192,10 +186,11 @@ void makeRevol(const Handle(AIS_InteractiveContext) &context)
     context->Display(anAisRevolEllipse, Standard_True);
 }
 
-void makeLoft(const Handle(AIS_InteractiveContext) &context)
+void makeLoft(const Handle(AIS_InteractiveContext) & context)
 {
     // bottom wire.
-    TopoDS_Edge aCircleEdge = BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(gp_Pnt(0.0, 80.0, 0.0), gp::DZ()), 1.5));
+    TopoDS_Edge aCircleEdge =
+        BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(gp_Pnt(0.0, 80.0, 0.0), gp::DZ()), 1.5));
     TopoDS_Wire aCircleWire = BRepBuilderAPI_MakeWire(aCircleEdge);
 
     // top wire.
@@ -230,7 +225,7 @@ void makeLoft(const Handle(AIS_InteractiveContext) &context)
     context->Display(anAisSolid, Standard_True);
 }
 
-void testCut(const Handle(AIS_InteractiveContext) &context)
+void testCut(const Handle(AIS_InteractiveContext) & context)
 {
     gp_Ax2 anAxis;
     anAxis.SetLocation(gp_Pnt(0.0, 90.0, 0.0));
@@ -263,7 +258,7 @@ void testCut(const Handle(AIS_InteractiveContext) &context)
     context->Display(anAisCuttedShape2, Standard_True);
 }
 
-void testFuse(const Handle(AIS_InteractiveContext) &context)
+void testFuse(const Handle(AIS_InteractiveContext) & context)
 {
     gp_Ax2 anAxis;
     anAxis.SetLocation(gp_Pnt(0.0, 100.0, 0.0));
@@ -289,7 +284,7 @@ void testFuse(const Handle(AIS_InteractiveContext) &context)
     context->Display(anAisFusedShape, Standard_True);
 }
 
-void testCommon(const Handle(AIS_InteractiveContext) &context)
+void testCommon(const Handle(AIS_InteractiveContext) & context)
 {
     gp_Ax2 anAxis;
     anAxis.SetLocation(gp_Pnt(0.0, 110.0, 0.0));
@@ -315,7 +310,7 @@ void testCommon(const Handle(AIS_InteractiveContext) &context)
     context->Display(anAisCommonShape, Standard_True);
 }
 
-void testHelix(const Handle(AIS_InteractiveContext) &context)
+void testHelix(const Handle(AIS_InteractiveContext) & context)
 {
     makeCylindricalHelix(context);
 
@@ -324,7 +319,7 @@ void testHelix(const Handle(AIS_InteractiveContext) &context)
     makeToroidalHelix(context);
 }
 
-void makeCylindricalHelix(const Handle(AIS_InteractiveContext) &context)
+void makeCylindricalHelix(const Handle(AIS_InteractiveContext) & context)
 {
     Standard_Real aRadius = 3.0;
     Standard_Real aPitch = 1.0;
@@ -379,7 +374,7 @@ void makeCylindricalHelix(const Handle(AIS_InteractiveContext) &context)
  * make conical helix, it is the same as the cylindrical helix,
  * the only different is the surface.
  */
-void makeConicalHelix(const Handle(AIS_InteractiveContext) &context)
+void makeConicalHelix(const Handle(AIS_InteractiveContext) & context)
 {
     Standard_Real aRadius = 3.0;
     Standard_Real aPitch = 1.0;
@@ -430,7 +425,7 @@ void makeConicalHelix(const Handle(AIS_InteractiveContext) &context)
     }
 }
 
-void makeToroidalHelix(const Handle(AIS_InteractiveContext) &context)
+void makeToroidalHelix(const Handle(AIS_InteractiveContext) & context)
 {
     Standard_Real aRadius = 1.0;
     Standard_Real aSlope = 0.05;
@@ -440,9 +435,11 @@ void makeToroidalHelix(const Handle(AIS_InteractiveContext) &context)
 
     Handle(Geom2d_TrimmedCurve) aSegment = GCE2d_MakeSegment(aLine2d, 0.0, M_PI * 2.0).Value();
 
-    Handle(Geom_ToroidalSurface) aCylinder = new Geom_ToroidalSurface(gp::XOY(), aRadius * 5.0, aRadius);
+    Handle(Geom_ToroidalSurface) aCylinder =
+        new Geom_ToroidalSurface(gp::XOY(), aRadius * 5.0, aRadius);
 
-    TopoDS_Edge aHelixEdge = BRepBuilderAPI_MakeEdge(aSegment, aCylinder, 0.0, 2.0 * M_PI / aSlope).Edge();
+    TopoDS_Edge aHelixEdge =
+        BRepBuilderAPI_MakeEdge(aSegment, aCylinder, 0.0, 2.0 * M_PI / aSlope).Edge();
 
     gp_Trsf aTrsf;
     aTrsf.SetTranslation(gp_Vec(45.0, 120.0, 0.0));
@@ -481,4 +478,4 @@ void makeToroidalHelix(const Handle(AIS_InteractiveContext) &context)
     }
 }
 
-}
+} // namespace Examples
