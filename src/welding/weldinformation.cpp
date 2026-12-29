@@ -1,548 +1,432 @@
-﻿#pragma execution_character_set("utf-8")
 #include "weldinformation.h"
+
+#include "occView.h"
+#include "robot.h"
 #include "ui_weldinformation.h"
+
+#include <Geom_CartesianPoint.hxx>
+#include <Precision.hxx>
+#include <Prs3d_PointAspect.hxx>
+#include <QCloseEvent>
+#include <QDateTime>
+#include <QDir>
 #include <QMenu>
 #include <QMenuBar>
-#include <QDateTime>
-#include <QTimer>
 #include <QMessageBox>
-#include <Geom_CartesianPoint.hxx>
-#include <Prs3d_PointAspect.hxx>
-#include <Prs3d_LineAspect.hxx>
-WeldInformation::WeldInformation(QWidget *parent,robot* currentRobot,OccView* occView) :
-    QMainWindow(parent),
-    ui(new Ui::WeldInformation)
+#include <QSignalBlocker>
+
+namespace
+{
+QString timestamp()
+{
+    return QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss");
+}
+
+gp_Pnt worldPoint(const StepPoint &point, const gp_Trsf &base)
+{
+    // 自定义 STEP 焊缝坐标为工件局部毫米值，仿真和规划使用世界坐标系下的米。
+    return gp_Pnt(point.x / 1000, point.y / 1000, point.z / 1000).Transformed(base);
+}
+
+QVector3D asVector(const gp_Pnt &point)
+{
+    return QVector3D(point.X(), point.Y(), point.Z());
+}
+
+void colorMarker(const Handle(AIS_Point) & point, Quantity_NameOfColor color)
+{
+    point->Attributes()->SetPointAspect(
+        new Prs3d_PointAspect(Aspect_TOM_BALL, Quantity_Color(color), 2));
+}
+
+void saveMetadata(robot &model, const StepWeldTask &task)
+{
+    weldTaskInfo info;
+    info.id = task.id;
+    info.author = task.author;
+    info.time = task.time;
+    info.current = task.current;
+    info.voltage = task.voltage;
+    info.weldSpeed = task.speed;
+    info.workpieceM = task.workpieceMaterial;
+    info.electrodeM = task.electrodeMaterial;
+    info.myWeldSeam = model.myweldSeam;
+    model.myweldTaskInfo.clear();
+    model.setWeldTaskInfo(info);
+}
+} // namespace
+
+WeldInformation::WeldInformation(QWidget *parent, robot *currentRobot, OccView *occView)
+    : QMainWindow(parent), ui(new Ui::WeldInformation), robot_(currentRobot), view_(occView)
 {
     ui->setupUi(this);
-    setWindowTitle("焊接信息设计");
-    QMenuBar *bar= menuBar();
-    setMenuBar(bar);
-    QMenu *readMenu=bar->addMenu("Read");
-    QMenu *writeMenu=bar->addMenu("Write");
-    QMenu *deleteMenu=bar->addMenu("delete");
-    QAction *readAction1 = readMenu->addAction("读取焊接信息");
-    QAction *writeAction1 = writeMenu->addAction("写入焊接信息");
-    QAction *deleteAction1 = deleteMenu->addAction("删除焊接信息");
-    this->currentRobot=currentRobot;
-    this->myOccView=occView;
-    if(currentRobot==nullptr) return;
-    init();
-    void(QComboBox:: *cbsingle)(const QString &)=&QComboBox::currentIndexChanged;
-    connect(ui->comboBox,cbsingle,this,&WeldInformation::comboxTextChanged);
-    connect(writeAction1,&QAction::triggered,this,&WeldInformation::writeWeldInfo);
-    connect(readAction1,&QAction::triggered,this,&WeldInformation::readWeldInfo);
-    connect(deleteAction1,&QAction::triggered,this,&WeldInformation::deleteWeldInfo);
-    connect(ui->pushButton,&QPushButton::clicked,this,[=](){
-        creatWeldSeam();
-        ui->tableWidget->insertRow(ui->tableWidget->rowCount()); // 插入新行
-        QTableWidgetItem *item1 = new QTableWidgetItem(QString::number(ui->tableWidget->rowCount()));
-        QTableWidgetItem *item2 = new QTableWidgetItem(ui->startPoint->currentText());
-        QTableWidgetItem *item3 = new QTableWidgetItem(ui->endPoint->currentText());
-        item1->setTextAlignment(Qt::AlignCenter);
-        item2->setTextAlignment(Qt::AlignCenter);
-        item3->setTextAlignment(Qt::AlignCenter);
-        ui->tableWidget->setItem(ui->tableWidget->rowCount()-1, 0, item1);
-        ui->tableWidget->setItem(ui->tableWidget->rowCount()-1, 1, item2);
-        ui->tableWidget->setItem(ui->tableWidget->rowCount()-1, 2, item3);
-    });
-    connection=connect(myOccView,&OccView::selectionChanged,[=](){
-        std::cout << "Current objects: " << std::endl;
-        selectObjNum=0;
-        for(myOccView->getContext()->InitSelected();myOccView->getContext()->MoreSelected();myOccView->getContext()->NextSelected())
+    setWindowTitle(tr("焊接信息设计"));
+    ui->tableWidget->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    ui->lineEdit_time->setText(timestamp());
+    ui->lineEdit_time->setReadOnly(true);
+    ui->pushButton->setEnabled(false);
+    if (!robot_ || !view_)
+        return;
+
+    QStringList warnings;
+    QHash<QString, int> nameCounts;
+    for (robot *model : robot_->equipment)
+    {
+        if (!model || model->modelFileType.compare("step", Qt::CaseInsensitive) != 0)
+            continue;
+        const QDir directory(model->filePath + "/step");
+        QString filename = "link0." + model->modelFileType;
+        if (!directory.exists(filename))
         {
-            selectObjNum++;
+            const auto matches = directory.entryList(QStringList(filename), QDir::Files);
+            if (matches.size() == 1)
+                filename = matches.first();
         }
-        if(selectObjNum>1) return;
-        for(myOccView->getContext()->InitSelected();myOccView->getContext()->MoreSelected();myOccView->getContext()->NextSelected())
+        PTExtract document(directory.filePath(filename));
+        if (!document.error().isEmpty())
         {
-            Handle(AIS_InteractiveObject) currentObj = myOccView->getContext()->SelectedInteractive();
-            qDebug()<<currentObj->Type();
-            if(!currentObj.IsNull())
-            {
-                if(currentObj->IsKind(STANDARD_TYPE(AIS_Point)))
-                {
-                    Handle(AIS_Point) selectedPoint = Handle(AIS_Point)::DownCast(currentObj);
-                    int pointId = allPointMap.value(ui->comboBox->currentText()).key(selectedPoint);
-                    if(currentSelectPoint==0) //选择起点
-                    {
-                        QMap<QString,QMap<int,Handle(AIS_Point)>>::const_iterator it;
-                        for(it=allPointMap.constBegin();it!=allPointMap.constEnd();++it)
-                        {
-                            if(it.key()==ui->comboBox->currentText())
-                            {
-                                QMap<int,Handle(AIS_Point)>::const_iterator itt;
-                                for(itt=it.value().constBegin();itt!=it.value().constEnd();++itt)
-                                {
-                                    myOccView->getContext()->Remove(itt.value(),Standard_False);
-                                    Quantity_Color blueColor(0.0,0.0,1.0,Quantity_TOC_RGB);
-                                    Handle(Prs3d_PointAspect) myMaker=new Prs3d_PointAspect(Aspect_TypeOfMarker::Aspect_TOM_BALL,blueColor,2);
-                                    itt.value()->Attributes()->SetPointAspect(myMaker);
-                                    myOccView->getContext()->Display(itt.value(),Standard_False);
-                                }
-                            }
-                        }
-                        if(!tempLine.IsNull()) myOccView->getContext()->Remove(tempLine,Standard_False);
-                        myOccView->Redraw();
-                        startPointIndex=pointId;
-                        qDebug()<<"startPoint:"<<startPointIndex;
-                        ui->startPoint->setCurrentIndex(pointId-1);
-                        myOccView->getContext()->Remove(selectedPoint,Standard_True);
-                        Quantity_Color redColor(1.0,0.0,0.0,Quantity_TOC_RGB);
-                        Handle(Prs3d_PointAspect) myMaker=new Prs3d_PointAspect(Aspect_TypeOfMarker::Aspect_TOM_BALL,redColor,2);
-                        selectedPoint->Attributes()->SetPointAspect(myMaker);
-                        myOccView->getContext()->Display(selectedPoint,Standard_True);
-                        currentSelectPoint++;
-                    }
-                    else if(currentSelectPoint==1) //选择终点
-                    {
-                        endPointIndex=pointId;
-                        qDebug()<<"endPoint:"<<endPointIndex;
-                        ui->endPoint->setCurrentIndex(pointId-1);
-                        myOccView->getContext()->Remove(selectedPoint,Standard_True);
-                        Quantity_Color redColor(1.0,0.0,0.0,Quantity_TOC_RGB);
-                        Handle(Prs3d_PointAspect) myMaker=new Prs3d_PointAspect(Aspect_TypeOfMarker::Aspect_TOM_BALL,redColor,2);
-                        selectedPoint->Attributes()->SetPointAspect(myMaker);
-                        myOccView->getContext()->Display(selectedPoint,Standard_True);
-                        currentSelectPoint=0;
-                        int equipmentIndex=0;
-                        for(int i=0;i<currentRobot->equipment.size();i++)
-                        {
-                            if(ui->comboBox->currentText()==currentRobot->equipment[i]->robotName)
-                                equipmentIndex=i;
-                        }
-                        QVector<cartesianPoint> allPoint=ptextractMap.value(ui->comboBox->currentText())->getPoint();
-                        gp_Pnt startP(allPoint[startPointIndex-1].x/1000,allPoint[startPointIndex-1].y/1000,allPoint[startPointIndex-1].z/1000);
-                        gp_Pnt endP(allPoint[endPointIndex-1].x/1000,allPoint[endPointIndex-1].y/1000,allPoint[endPointIndex-1].z/1000);
-                        startP.Transform(currentRobot->equipment[equipmentIndex]->T0);
-                        endP.Transform(currentRobot->equipment[equipmentIndex]->T0);
-                        Handle(Geom_CartesianPoint) geomStartP = new Geom_CartesianPoint(startP);
-                        Handle(Geom_CartesianPoint) geomEndP = new Geom_CartesianPoint(endP);
-                        tempLine=new AIS_Line(geomStartP,geomEndP);
-                        tempLine->SetColor(Quantity_NOC_RED);
-                        tempLine->SetWidth(3.0);
-                        myOccView->getContext()->Display(tempLine,Standard_True);
-                    }
-                    break;
-                }
-            }
+            warnings.append(document.filePath() + "\n" + document.error());
+            continue;
         }
-    });
-    mytimer=new QTimer();
-    mytimer->start(1000);
+        StepWeldTask draft = readForm();
+        if (!model->myweldTaskInfo.isEmpty())
+        {
+            const auto &info = model->myweldTaskInfo.last();
+            draft = {info.id,         info.author,     info.time,
+                     info.current,    info.voltage,    info.weldSpeed,
+                     info.workpieceM, info.electrodeM, {}};
+        }
+
+        // 下拉列表与可用 STEP 实例一一对应，工件名和原始 equipment 下标都不能作为键。
+        pieces_.append(Workpiece{model, document, draft, {}});
+        const int occurrence = ++nameCounts[model->robotName];
+        ui->comboBox->addItem(occurrence == 1
+                                  ? model->robotName
+                                  : tr("%1 (%2)").arg(model->robotName).arg(occurrence));
+    }
+    if (!warnings.isEmpty())
+        QMessageBox::warning(this, tr("无法读取工件"), warnings.join("\n"));
+    if (pieces_.isEmpty())
+        return;
+
+    auto *menu = menuBar()->addMenu(tr("焊接任务"));
+    connect(menu->addAction(tr("读取所有工件的焊接信息")), &QAction::triggered, this,
+            &WeldInformation::readWeldInfo);
+    connect(menu->addAction(tr("写入当前工件的焊接信息")), &QAction::triggered, this,
+            &WeldInformation::writeWeldInfo);
+    connect(menu->addAction(tr("清空场景中的焊接信息")), &QAction::triggered, this,
+            &WeldInformation::clearWeldInfo);
+    connect(ui->comboBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            &WeldInformation::selectWorkpiece);
+    for (auto *box : {ui->startPoint, ui->endPoint})
+        connect(box, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+                &WeldInformation::updatePreview);
+    connect(ui->pushButton, &QPushButton::clicked, this, &WeldInformation::addSeam);
+    connect(view_, &OccView::selectionChanged, this, &WeldInformation::selectPoint);
+    selectWorkpiece(0);
 }
+
 WeldInformation::~WeldInformation()
 {
     delete ui;
 }
-void WeldInformation::init()
+
+void WeldInformation::hideMarkers()
 {
-    for(int i=0;i<currentRobot->equipment.size();i++)
-    {
-        if(currentRobot->equipment[i]->modelFileType=="stl") continue;
-        ui->comboBox->addItem(currentRobot->equipment[i]->robotName);
-        PTExtract* myPTExtract=new PTExtract(currentRobot->equipment[i]->filePath+"/step/link0.STEP");
-        ptextractMap.insert(currentRobot->equipment[i]->robotName,myPTExtract);
-    }
-    QVector<cartesianPoint> point=ptextractMap.value(currentRobot->equipment[0]->robotName)->getPoint();
-    for(int i=0;i<point.size();i++)
-    {
-        gp_Pnt myPoint(point[i].x/1000,point[i].y/1000,point[i].z/1000);
-        createAndDisplayPoint(myPoint,0);
-        ui->startPoint->addItem(QString("点").append(QString::number(currentPointId)));
-        ui->endPoint->addItem(QString("点").append(QString::number(currentPointId)));
-    }
-    myOccView->Redraw();
-    allPointMap.insert(currentRobot->equipment[0]->robotName,pointIdMap);
-    pointIdMap.clear();
-    currentPointId=0;
-    int equipmentIndex=0;
-    for(int i=0;i<currentRobot->equipment.size();i++)
-    {
-        if(ui->comboBox->currentText()==currentRobot->equipment[i]->robotName)
-            equipmentIndex=i;
-    }
-    for(int i=0;i<currentRobot->equipment[equipmentIndex]->myweldSeam.size();i++)
-    {
-        ui->tableWidget->insertRow(ui->tableWidget->rowCount()); // 插入新行
-        QTableWidgetItem *item1 = new QTableWidgetItem(QString::number(ui->tableWidget->rowCount()));
-        QTableWidgetItem *item2 = new QTableWidgetItem("点"+QString::number(currentRobot->equipment[equipmentIndex]->myweldSeam[i].startPointIndex));
-        QTableWidgetItem *item3 = new QTableWidgetItem("点"+QString::number(currentRobot->equipment[equipmentIndex]->myweldSeam[i].endPointIndex));
-        item1->setTextAlignment(Qt::AlignCenter);
-        item2->setTextAlignment(Qt::AlignCenter);
-        item3->setTextAlignment(Qt::AlignCenter);
-        ui->tableWidget->setItem(ui->tableWidget->rowCount()-1, 0, item1);
-        ui->tableWidget->setItem(ui->tableWidget->rowCount()-1, 1, item2);
-        ui->tableWidget->setItem(ui->tableWidget->rowCount()-1, 2, item3);
-    }
-}
-void WeldInformation::createAndDisplayPoint(const gp_Pnt &thePnt,const int equipmentIndex)
-{
-    Handle(Geom_CartesianPoint) myGeomPoint=new Geom_CartesianPoint(thePnt);
-    Handle(AIS_Point) myAISPoint=new AIS_Point(myGeomPoint);
-    myAISPoint->setLocalTransformation(new TopLoc_Datum3D(currentRobot->equipment[equipmentIndex]->T0));
-    Quantity_Color blueColor(0.0,0.0,1.0,Quantity_TOC_RGB); // RGB值和透明度
-    Handle(Prs3d_PointAspect) myMarker = new Prs3d_PointAspect(Aspect_TypeOfMarker::Aspect_TOM_BALL,blueColor,2);
-    myAISPoint->Attributes()->SetPointAspect(myMarker);
-    myOccView->getContext()->Display(myAISPoint,Standard_False);
-    currentPointId++; //增加ID
-    pointIdMap.insert(currentPointId,myAISPoint);
-}
-void WeldInformation::comboxTextChanged(const QString& text)
-{
-    currentSelectPoint=0;    // 重置选点
-    myOccView->getContext()->Remove(tempLine,Standard_True);// 清除暂时的焊缝线
-    ui->tableWidget->setRowCount(0); // 清除表格终点内容
-    ui->startPoint->clear(); // 清空焊缝起点、终点的conboBox内容
-    ui->endPoint->clear();
-    int equipmentIndex=0;
-    for(int i=0;i<currentRobot->equipment.size();i++)
-    {
-        if(ui->comboBox->currentText()==currentRobot->equipment[i]->robotName)
-            equipmentIndex=i;
-    }
-    for(int i=0;i<currentRobot->equipment[equipmentIndex]->myweldSeam.size();i++)
-    {
-        ui->tableWidget->insertRow(ui->tableWidget->rowCount()); // 插入新行
-        QTableWidgetItem *item1 = new QTableWidgetItem(QString::number(ui->tableWidget->rowCount()));
-        QTableWidgetItem *item2 = new QTableWidgetItem("点"+QString::number(currentRobot->equipment[equipmentIndex]->myweldSeam[i].startPointIndex));
-        QTableWidgetItem *item3 = new QTableWidgetItem("点"+QString::number(currentRobot->equipment[equipmentIndex]->myweldSeam[i].endPointIndex));
-        item1->setTextAlignment(Qt::AlignCenter);
-        item2->setTextAlignment(Qt::AlignCenter);
-        item3->setTextAlignment(Qt::AlignCenter);
-        ui->tableWidget->setItem(ui->tableWidget->rowCount()-1, 0, item1);
-        ui->tableWidget->setItem(ui->tableWidget->rowCount()-1, 1, item2);
-        ui->tableWidget->setItem(ui->tableWidget->rowCount()-1, 2, item3);
-    }
-    if(currentRobot->equipment[equipmentIndex]->myweldTaskInfo.size())
-    {
-        weldTaskInfo myWeldTaskInfo=currentRobot->equipment[equipmentIndex]->myweldTaskInfo[0];
-        ui->lineEdit_name->setText(myWeldTaskInfo.id);
-        ui->lineEdit_author->setText(myWeldTaskInfo.author);
-        ui->lineEdit_time->setText(myWeldTaskInfo.time);
-        ui->lineEdit_current->setText(myWeldTaskInfo.current);
-        ui->lineEdit_voltage->setText(myWeldTaskInfo.voltage);
-        ui->lineEdit_V->setText(myWeldTaskInfo.weldSpeed);
-        ui->lineEdit_equipmentM->setText(myWeldTaskInfo.workpieceM);
-        ui->lineEdit_electrodeM->setText(myWeldTaskInfo.electrodeM);
-    }
-    if(allPointMap.contains(text))  //点位已经生成过，但是被隐藏了
-    {
-        QMap<QString,QMap<int,Handle(AIS_Point)>>::const_iterator it;
-        for(it=allPointMap.constBegin();it!=allPointMap.constEnd();++it)
-        {
-            if(it.key()==text)
-            {
-                QMap<int,Handle(AIS_Point)>::const_iterator itt;
-                for(itt=it.value().constBegin();itt!=it.value().constEnd();++itt)
-                {
-                    myOccView->getContext()->Display(itt.value(),Standard_False);
-                    ui->startPoint->addItem(QString("点").append(QString::number(itt.key())));
-                    ui->endPoint->addItem(QString("点").append(QString::number(itt.key())));
-                }
-            }
-        }
-        hiddenPoint();
-        myOccView->Redraw(); //重新绘制
+    if (active_ < 0)
         return;
-    }
-    QVector<cartesianPoint> point=ptextractMap.value(text)->getPoint();
-    for(int i=0;i<point.size();i++)
+    const auto &context = view_->getContext();
+    if (!preview_.IsNull())
     {
-        gp_Pnt myPoint(point[i].x/1000,point[i].y/1000,point[i].z/1000);
-        createAndDisplayPoint(myPoint,equipmentIndex);
-        ui->startPoint->addItem(QString("点").append(QString::number(currentPointId)));
-        ui->endPoint->addItem(QString("点").append(QString::number(currentPointId)));
+        context->Remove(preview_, Standard_False);
+        preview_.Nullify();
     }
-    allPointMap.insert(currentRobot->equipment[equipmentIndex]->robotName,pointIdMap);
-    pointIdMap.clear();
-    currentPointId=0;
-    hiddenPoint();
-    myOccView->Redraw();
+    for (const auto &marker : pieces_[active_].markers)
+        context->Remove(marker, Standard_False);
 }
-void WeldInformation::hiddenPoint()
+
+void WeldInformation::selectWorkpiece(int index)
 {
-    QMap<QString,QMap<int,Handle(AIS_Point)>>::const_iterator it;
-    for(it=allPointMap.constBegin();it!=allPointMap.constEnd();++it)
+    if (index < 0 || index >= pieces_.size())
+        return;
+    if (active_ >= 0)
+        pieces_[active_].draft = readForm();
+    hideMarkers();
+    active_ = index;
+    auto &piece = pieces_[active_];
+    fillForm(piece.draft);
+    ui->tableWidget->setRowCount(0);
+    for (const auto &seam : piece.model->myweldSeam)
+        appendRow(seam);
+
+    const QSignalBlocker startBlocker(ui->startPoint), endBlocker(ui->endPoint);
+    ui->startPoint->clear();
+    ui->endPoint->clear();
+    piece.markers.clear();
+    for (const auto &point : piece.document.points())
     {
-        if(it.key()!=ui->comboBox->currentText())
-        {
-            QMap<int,Handle(AIS_Point)>::const_iterator itt;
-            for(itt=it.value().constBegin();itt!=it.value().constEnd();++itt)
-            {
-                myOccView->getContext()->Remove(itt.value(),Standard_False);
-            }
-        }
+        Handle(AIS_Point) marker =
+            new AIS_Point(new Geom_CartesianPoint(worldPoint(point, piece.model->T0)));
+        colorMarker(marker, Quantity_NOC_BLUE1);
+        piece.markers.append(marker);
+        view_->getContext()->Display(marker, Standard_False);
+        const QString label = tr("点%1").arg(piece.markers.size());
+        ui->startPoint->addItem(label);
+        ui->endPoint->addItem(label);
     }
+    ui->startPoint->setCurrentIndex(-1);
+    ui->endPoint->setCurrentIndex(-1);
+    ui->pushButton->setEnabled(false);
+    view_->Redraw();
 }
-void WeldInformation::creatWeldSeam()
+
+void WeldInformation::selectPoint()
 {
-    myOccView->getContext()->Remove(tempLine,Standard_True);
-    weldSeam myWeldSeam;
-    myWeldSeam.fromWhichEquipment = ui->comboBox->currentText();
-    myWeldSeam.startPointIndex=startPointIndex;
-    myWeldSeam.endPointIndex=endPointIndex;
-    QVector<cartesianPoint> allPoint=ptextractMap.value(myWeldSeam.fromWhichEquipment)->getPoint();
-    myWeldSeam.startPointStepIndex=allPoint[startPointIndex-1].point_Id+1;
-    myWeldSeam.endPointStepIndex=allPoint[endPointIndex-1].point_Id+1;
-    myWeldSeam.startPointPos=QVector3D(allPoint[startPointIndex-1].x,allPoint[startPointIndex-1].y,allPoint[startPointIndex-1].z);
-    myWeldSeam.endPointPos=QVector3D(allPoint[endPointIndex-1].x,allPoint[endPointIndex-1].y,allPoint[endPointIndex-1].z);
-    myWeldSeam.aisStartPoint=allPointMap.value(myWeldSeam.fromWhichEquipment).value(startPointIndex); //绝对位置
-    myWeldSeam.aisEndPoint=allPointMap.value(myWeldSeam.fromWhichEquipment).value(endPointIndex);
-    int equipmentIndex=0;
-    for(int i=0;i<currentRobot->equipment.size();i++)
+    const auto &context = view_->getContext();
+    if (active_ < 0 || context->NbSelected() != 1)
+        return;
+    context->InitSelected();
+    const auto marker = Handle(AIS_Point)::DownCast(context->SelectedInteractive());
+    const int index = pieces_[active_].markers.indexOf(marker);
+    if (index < 0)
+        return;
+    if (ui->startPoint->currentIndex() < 0 || ui->endPoint->currentIndex() >= 0)
     {
-        if(ui->comboBox->currentText()==currentRobot->equipment[i]->robotName)
-            equipmentIndex=i;
+        const QSignalBlocker endBlocker(ui->endPoint);
+        ui->endPoint->setCurrentIndex(-1);
+        const QSignalBlocker startBlocker(ui->startPoint);
+        ui->startPoint->setCurrentIndex(index);
+        updatePreview();
     }
-    gp_Pnt startP(myWeldSeam.startPointPos.x()/1000,myWeldSeam.startPointPos.y()/1000,myWeldSeam.startPointPos.z()/1000);
-    gp_Pnt endP(myWeldSeam.endPointPos.x()/1000,myWeldSeam.endPointPos.y()/1000,myWeldSeam.endPointPos.z()/1000);
-    startP.Transform(currentRobot->equipment[equipmentIndex]->T0);
-    endP.Transform(currentRobot->equipment[equipmentIndex]->T0);
-    Handle(Geom_CartesianPoint) geomStartP = new Geom_CartesianPoint(startP);
-    Handle(Geom_CartesianPoint) geomEndP = new Geom_CartesianPoint(endP);
-    Handle(AIS_Line) myLine=new AIS_Line(geomStartP,geomEndP);
-    myWeldSeam.globalStartPointPos=QVector3D(geomStartP->X(),geomStartP->Y(),geomStartP->Z());
-    myWeldSeam.globalEndPointPos=QVector3D(geomEndP->X(),geomEndP->Y(),geomEndP->Z());
-    myWeldSeam.jointType=ui->joint->currentText();
-    myLine->SetColor(Quantity_NOC_RED);
-    myLine->SetWidth(3.0);
-    myOccView->getContext()->Display(myLine,Standard_True);
-    myWeldSeam.aisLine=myLine;
-    allWeldSeam.append(myWeldSeam);
-    currentRobot->setWeldSeam(myWeldSeam);
-    currentRobot->equipment[equipmentIndex]->setWeldSeam(myWeldSeam); //向工件/主界面添加焊缝信息
+    else
+    {
+        ui->endPoint->setCurrentIndex(index);
+    }
 }
-void WeldInformation::onUpdateTime()
+
+weldSeam WeldInformation::makeSeam(Workpiece &piece, int start, int end, const QString &joint) const
 {
-    QString str = QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss");
-    ui->lineEdit_time->setText(str);
+    weldSeam seam;
+    const auto &points = piece.document.points();
+    if (start < 0 || start >= points.size() || end < 0 || end >= points.size())
+        return seam;
+    const auto &a = points.at(start);
+    const auto &b = points.at(end);
+    const gp_Pnt from = worldPoint(a, piece.model->T0);
+    const gp_Pnt to = worldPoint(b, piece.model->T0);
+    if (from.Distance(to) <= Precision::Confusion())
+        return seam;
+
+    seam.fromWhichEquipment = piece.model->robotName;
+    seam.startPointIndex = start + 1;
+    seam.endPointIndex = end + 1;
+    seam.startPointStepIndex = a.id;
+    seam.endPointStepIndex = b.id;
+    seam.startPointPos = QVector3D(a.x, a.y, a.z);
+    seam.endPointPos = QVector3D(b.x, b.y, b.z);
+    seam.globalStartPointPos = asVector(from);
+    seam.globalEndPointPos = asVector(to);
+    seam.jointType = joint;
+    seam.aisStartPoint = piece.markers.value(start);
+    seam.aisEndPoint = piece.markers.value(end);
+    if (seam.aisStartPoint.IsNull())
+        seam.aisStartPoint = new AIS_Point(new Geom_CartesianPoint(from));
+    if (seam.aisEndPoint.IsNull())
+        seam.aisEndPoint = new AIS_Point(new Geom_CartesianPoint(to));
+    seam.aisLine = new AIS_Line(new Geom_CartesianPoint(from), new Geom_CartesianPoint(to));
+    seam.aisLine->SetColor(Quantity_NOC_RED);
+    seam.aisLine->SetWidth(3);
+    return seam;
 }
+
+void WeldInformation::updatePreview()
+{
+    if (active_ < 0)
+        return;
+    auto &piece = pieces_[active_];
+    const auto &context = view_->getContext();
+    const int start = ui->startPoint->currentIndex();
+    const int end = ui->endPoint->currentIndex();
+    for (int i = 0; i < piece.markers.size(); ++i)
+    {
+        colorMarker(piece.markers.at(i),
+                    i == start || i == end ? Quantity_NOC_RED : Quantity_NOC_BLUE1);
+        context->Redisplay(piece.markers.at(i), Standard_False);
+    }
+    if (!preview_.IsNull())
+        context->Remove(preview_, Standard_False);
+    preview_ = makeSeam(piece, start, end, {}).aisLine;
+    if (!preview_.IsNull())
+        context->Display(preview_, Standard_False);
+    ui->pushButton->setEnabled(!preview_.IsNull());
+    view_->Redraw();
+}
+
+void WeldInformation::addSeam()
+{
+    if (active_ < 0)
+        return;
+    auto &piece = pieces_[active_];
+    const QString joint = ui->joint->currentText().section('(', -1).section(')', 0, 0);
+    const auto seam =
+        makeSeam(piece, ui->startPoint->currentIndex(), ui->endPoint->currentIndex(), joint);
+    if (seam.aisLine.IsNull())
+        return;
+    piece.model->setWeldSeam(seam);
+    robot_->setWeldSeam(seam);
+    view_->getContext()->Display(seam.aisLine, Standard_False);
+    appendRow(seam);
+    const QSignalBlocker startBlocker(ui->startPoint), endBlocker(ui->endPoint);
+    ui->startPoint->setCurrentIndex(-1);
+    ui->endPoint->setCurrentIndex(-1);
+    updatePreview();
+    emit seamsChanged();
+}
+
+void WeldInformation::appendRow(const weldSeam &seam)
+{
+    const int row = ui->tableWidget->rowCount();
+    ui->tableWidget->insertRow(row);
+    const QStringList values = {QString::number(row + 1), tr("点%1").arg(seam.startPointIndex),
+                                tr("点%1").arg(seam.endPointIndex)};
+    for (int column = 0; column < values.size(); ++column)
+    {
+        auto *item = new QTableWidgetItem(values.at(column));
+        item->setTextAlignment(Qt::AlignCenter);
+        ui->tableWidget->setItem(row, column, item);
+    }
+}
+
+StepWeldTask WeldInformation::readForm() const
+{
+    return {
+        ui->lineEdit_name->text(),       ui->lineEdit_author->text(),     ui->lineEdit_time->text(),
+        ui->lineEdit_current->text(),    ui->lineEdit_voltage->text(),    ui->lineEdit_V->text(),
+        ui->lineEdit_equipmentM->text(), ui->lineEdit_electrodeM->text(), {}};
+}
+
+void WeldInformation::fillForm(const StepWeldTask &task)
+{
+    ui->lineEdit_name->setText(task.id);
+    ui->lineEdit_author->setText(task.author);
+    ui->lineEdit_time->setText(task.time);
+    ui->lineEdit_current->setText(task.current);
+    ui->lineEdit_voltage->setText(task.voltage);
+    ui->lineEdit_V->setText(task.speed);
+    ui->lineEdit_equipmentM->setText(task.workpieceMaterial);
+    ui->lineEdit_electrodeM->setText(task.electrodeMaterial);
+}
+
 void WeldInformation::writeWeldInfo()
 {
-    PTExtract* temp=ptextractMap.value(ui->comboBox->currentText());
-    int entityNum=temp->entityNum;
-    int entityNum1=temp->entityNum;
-    QVector<QString> myWeldEntity;
-    QString weldTask=QString("#")\
-            .append(QString::number(++entityNum1))\
-            .append(" = WELDTASK")\
-            .append("(")\
-            .append("#");
-    weldTask.append(QString::number(++entityNum1))\
-            .append(", #");
-    weldTask.append(QString::number(++entityNum1))\
-            .append(", #");
-    weldTask.append(QString::number(++entityNum1));
-    if(currentRobot->equipment[ui->comboBox->currentIndex()]->myweldSeam.size())
+    if (active_ < 0)
+        return;
+    auto &piece = pieces_[active_];
+    auto task = readForm();
+    task.time = timestamp();
+    for (const auto &seam : piece.model->myweldSeam)
+        task.seams.append(
+            StepSeam{seam.startPointStepIndex, seam.endPointStepIndex, seam.jointType});
+    QString error;
+    if (!piece.document.saveTask(task, error))
     {
-        weldTask.append(",");
-        weldTask.append("(");
-        for(int i=0;i<currentRobot->equipment[ui->comboBox->currentIndex()]->myweldSeam.size();i++)
-        {
-            weldTask.append("#").append(QString::number(++entityNum1)).append(",");
-        }
-        weldTask.chop(1);
-    }
-    weldTask.append("));");
-    qDebug()<<weldTask;
-    entityNum1=entityNum+1;
-    QString managementInfo=QString("#")\
-            .append(QString::number(++entityNum1))\
-            .append(" = MANAGEMENT_INFO")\
-            .append("(");
-    managementInfo.append("\'").append(ui->lineEdit_name->text()).append("\'").append(",");
-    managementInfo.append("\'").append(ui->lineEdit_author->text()).append("\'").append(",");
-    managementInfo.append("\'").append(QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss")).append("\'").append(");");
-    qDebug()<<managementInfo;
-    entityNum1=entityNum+2;
-    QString weldParameter=QString("#")\
-            .append(QString::number(++entityNum1))\
-            .append(" = WELD_PARAMETER")\
-            .append("(");
-    weldParameter.append("\'").append(ui->lineEdit_current->text()).append("\'").append(",");
-    weldParameter.append("\'").append(ui->lineEdit_voltage->text()).append("\'").append(",");
-    weldParameter.append("\'").append(ui->lineEdit_V->text()).append("\'").append(");");
-    entityNum1=entityNum+3;
-    QString materials=QString("#")\
-            .append(QString::number(++entityNum1))\
-            .append(" = MATERIALS")\
-            .append("(");
-    materials.append("\'").append(ui->lineEdit_equipmentM->text()).append("\'").append(",");
-    materials.append("\'").append(ui->lineEdit_electrodeM->text()).append("\'").append(");");
-    entityNum1=entityNum+4;
-    QVector<QString> weldSeam;
-    for(int i=0;i<currentRobot->equipment[ui->comboBox->currentIndex()]->myweldSeam.size();i++)
-    {
-        QString joint=ui->joint->currentText();
-        QStringList parts1 = joint.split("(");
-        QString after=parts1.at(1);
-        after.chop(1);
-        QString singleWeldSeam=QString("#")\
-                .append(QString::number(++entityNum1))\
-                .append(" = WELD_SEAM")\
-                .append("(");
-        singleWeldSeam.append("#").append(QString::number(currentRobot->equipment[ui->comboBox->currentIndex()]->myweldSeam[i].startPointStepIndex)).append(",");
-        singleWeldSeam.append("#").append(QString::number(currentRobot->equipment[ui->comboBox->currentIndex()]->myweldSeam[i].endPointStepIndex)).append(",");
-        singleWeldSeam.append("\'").append(after).append("\'").append(");");
-        weldSeam.append(singleWeldSeam);
-        qDebug()<<singleWeldSeam;
-    }
-    QFile file(currentRobot->equipment[ui->comboBox->currentIndex()]->filePath+"/step/link0.STEP");
-    if (!file.open(QIODevice::ReadWrite | QIODevice::Text)) {
-        QMessageBox::warning(nullptr,"注意","文件无法进行阅读！");
+        QMessageBox::warning(this, tr("写入失败"), piece.document.filePath() + "\n" + error);
         return;
     }
-    file.resize(0); // 清空文件内容
-    QTextStream out(&file);
-    for(int i=0;i<temp->startWeld;i++)
-    {
-        out << temp->allTextLine[i] << "\n";
-    }
-    out << weldTask << "\n";
-    out << managementInfo << "\n";
-    out << weldParameter << "\n";
-    out << materials << "\n";
-    for(int i=0;i<weldSeam.size();i++)
-    {
-        out << weldSeam[i] << "\n";
-    }
-    for(int i=temp->endWeld-1;i<temp->allTextLine.size();i++)
-    {
-        out << temp->allTextLine[i] << "\n";
-    }
-    file.close();
-    QString message=QString("焊接任务");
-    message.append(ui->lineEdit_name->text())\
-            .append("已经写入")\
-            .append(currentRobot->equipment[ui->comboBox->currentIndex()]->filePath)\
-            .append("/step/link0.STEP")\
-            .append("文件中");
-    QMessageBox::information(this,tr("消息"),message);
+    saveMetadata(*piece.model, task);
+    fillForm(task);
+    QMessageBox::information(this, tr("写入成功"), piece.document.filePath());
 }
+
 void WeldInformation::readWeldInfo()
 {
-    deleteWeldInfo();  //先清除所有的焊接信息
-    for(int k=0;k<currentRobot->equipment.size();k++)
+    // 先检查全部文件及端点，任一文件损坏时保留当前设计。
+    auto loaded = pieces_;
+    QVector<QVector<weldSeam>> seams(loaded.size());
+    bool hasTask = false;
+    for (int i = 0; i < loaded.size(); ++i)
     {
-        PTExtract* myptextract=ptextractMap.value(currentRobot->equipment[k]->robotName);
-        int i=myptextract->startWeld;
-        if(i==myptextract->endWeld-1)
+        auto &piece = loaded[i];
+        piece.document = PTExtract(piece.document.filePath());
+        if (!piece.document.error().isEmpty())
         {
-            QMessageBox::warning(this,"注意",QString("工件").append(currentRobot->equipment[k]->robotName).append("不包含焊接信息"));
+            QMessageBox::warning(this, tr("读取失败"),
+                                 piece.document.filePath() + "\n" + piece.document.error());
+            return;
+        }
+        piece.markers.clear();
+        if (!piece.document.hasTask())
             continue;
-        }
-        weldTaskInfo myWeldTaskInfo;
-        i++;    // 跳过焊接任务，直接从管理信息开始读
-        QString entity=myptextract->allTextLine[i];
-        while(entity.startsWith("#"))
+        hasTask = true;
+        piece.draft = piece.document.task();
+        for (const auto &record : piece.draft.seams)
         {
-            QString entityName=myptextract->getEntityKeyword(entity);
-            QVector<QString> a=myptextract->getEntityAttr(entity);
-            if(entityName=="MANAGEMENT_INFO")
+            const auto seam = makeSeam(piece, piece.document.pointIndex(record.startId),
+                                       piece.document.pointIndex(record.endId), record.jointType);
+            if (seam.aisLine.IsNull())
             {
-                myWeldTaskInfo.id=a[0];
-                myWeldTaskInfo.author=a[1];
-                myWeldTaskInfo.time=a[2];
+                QMessageBox::warning(
+                    this, tr("读取失败"),
+                    tr("焊缝端点重合，请检查工件 %1。").arg(piece.model->robotName));
+                return;
             }
-            else if(entityName=="WELD_PARAMETER")
-            {
-                myWeldTaskInfo.current=a[0];
-                myWeldTaskInfo.voltage=a[1];
-                myWeldTaskInfo.weldSpeed=a[2];
-            }
-            else if(entityName=="MATERIALS")
-            {
-                myWeldTaskInfo.workpieceM=a[0];
-                myWeldTaskInfo.electrodeM=a[1];
-            }
-            else if(entityName=="WELD_SEAM")
-            {
-                weldSeam myWeldSeam;
-                myWeldSeam.startPointStepIndex=a[0].remove(0,1).toInt();
-                myWeldSeam.endPointStepIndex=a[1].remove(0,1).toInt();
-                double x1=myptextract->entityInformation[myWeldSeam.startPointStepIndex-1].entity_Attr[1].toDouble();
-                double y1=myptextract->entityInformation[myWeldSeam.startPointStepIndex-1].entity_Attr[2].toDouble();
-                double z1=myptextract->entityInformation[myWeldSeam.startPointStepIndex-1].entity_Attr[3].toDouble();
-                double x2=myptextract->entityInformation[myWeldSeam.endPointStepIndex-1].entity_Attr[1].toDouble();
-                double y2=myptextract->entityInformation[myWeldSeam.endPointStepIndex-1].entity_Attr[2].toDouble();
-                double z2=myptextract->entityInformation[myWeldSeam.endPointStepIndex-1].entity_Attr[3].toDouble();
-                QVector<cartesianPoint> point=ptextractMap.value(currentRobot->equipment[k]->robotName)->getPoint();
-                for(int pi=0;pi<point.size();pi++)
-                {
-                    if(point[pi].x==x1&&point[pi].y==y1&&point[pi].z==z1) myWeldSeam.startPointIndex=pi+1;
-                    else if(point[pi].x==x2&&point[pi].y==y2&&point[pi].z==z2) myWeldSeam.endPointIndex=pi+1;
-                }
-                myWeldSeam.fromWhichEquipment = currentRobot->equipment[k]->robotName;
-                QVector<cartesianPoint> allPoint=ptextractMap.value(myWeldSeam.fromWhichEquipment)->getPoint();
-                myWeldSeam.startPointPos=QVector3D(x1,y1,z1);
-                myWeldSeam.endPointPos=QVector3D(x2,y2,z2);
-                myWeldSeam.aisStartPoint=allPointMap.value(myWeldSeam.fromWhichEquipment).value(myWeldSeam.startPointIndex); //绝对位置
-                myWeldSeam.aisEndPoint=allPointMap.value(myWeldSeam.fromWhichEquipment).value(myWeldSeam.endPointIndex);
-                int equipmentIndex=k;
-                gp_Pnt startP(myWeldSeam.startPointPos.x()/1000,myWeldSeam.startPointPos.y()/1000,myWeldSeam.startPointPos.z()/1000);
-                gp_Pnt endP(myWeldSeam.endPointPos.x()/1000,myWeldSeam.endPointPos.y()/1000,myWeldSeam.endPointPos.z()/1000);
-                startP.Transform(currentRobot->equipment[equipmentIndex]->T0);
-                endP.Transform(currentRobot->equipment[equipmentIndex]->T0);
-                // 通过gp_Pnt对象创建一个Geom_Point对象
-                Handle(Geom_CartesianPoint) geomStartP = new Geom_CartesianPoint(startP);
-                Handle(Geom_CartesianPoint) geomEndP = new Geom_CartesianPoint(endP);
-                Handle(AIS_Line) myLine=new AIS_Line(geomStartP,geomEndP);
-                myWeldSeam.globalStartPointPos=QVector3D(geomStartP->X(),geomStartP->Y(),geomStartP->Z());
-                myWeldSeam.globalEndPointPos=QVector3D(geomEndP->X(),geomEndP->Y(),geomEndP->Z());
-                myWeldSeam.jointType=a[2];
-                myLine->SetColor(Quantity_NOC_RED);
-                myLine->SetWidth(3.0);
-                myWeldSeam.aisLine=myLine;
-                allWeldSeam.append(myWeldSeam); //我也不知道这一行什么意思
-                myOccView->getContext()->Display(myLine,Standard_True);
-                myWeldTaskInfo.myWeldSeam.append(myWeldSeam);
-                currentRobot->setWeldSeam(myWeldSeam);
-                currentRobot->equipment[k]->setWeldSeam(myWeldSeam); //向工件/主界面添加焊缝信息
-            }
-            i++;
-            entity=myptextract->allTextLine[i];
+            seams[i].append(seam);
         }
-        currentRobot->equipment[k]->setWeldTaskInfo(myWeldTaskInfo);
     }
-    comboxTextChanged(ui->comboBox->currentText());
+    if (!hasTask)
+    {
+        QMessageBox::information(this, tr("读取焊接信息"), tr("当前工件均未包含焊接任务。"));
+        return;
+    }
+
+    const int previous = active_;
+    hideMarkers();
+    active_ = -1;
+    clearWeldInfo();
+    pieces_ = loaded;
+    for (int i = 0; i < pieces_.size(); ++i)
+    {
+        auto &piece = pieces_[i];
+        if (!piece.document.hasTask())
+            continue;
+        for (const auto &seam : seams.at(i))
+        {
+            piece.model->setWeldSeam(seam);
+            robot_->setWeldSeam(seam);
+            view_->getContext()->Display(seam.aisLine, Standard_False);
+        }
+        saveMetadata(*piece.model, piece.draft);
+    }
+    selectWorkpiece(previous);
+    emit seamsChanged();
 }
-void WeldInformation::deleteWeldInfo()
+
+void WeldInformation::clearWeldInfo()
 {
-    currentSelectPoint=0;    // 重置选点
-    myOccView->getContext()->Remove(tempLine,Standard_False);// 清除暂时的焊缝线
-    ui->tableWidget->setRowCount(0); // 清除表格终点内容
-    for(int i=0;i<currentRobot->myweldSeam.size();i++)
+    for (const auto &seam : robot_->myweldSeam)
     {
-        myOccView->getContext()->Remove(currentRobot->myweldSeam[i].aisLine,Standard_False);// 清除焊缝线
-        myOccView->getContext()->Remove(currentRobot->myweldSeam[i].aisStartPoint,Standard_False);
-        myOccView->getContext()->Remove(currentRobot->myweldSeam[i].aisEndPoint,Standard_False);
-        Quantity_Color redColor(0.0,0.0,1.0,Quantity_TOC_RGB);
-        Handle(Prs3d_PointAspect) myMaker=new Prs3d_PointAspect(Aspect_TypeOfMarker::Aspect_TOM_BALL,redColor,2);
-        currentRobot->myweldSeam[i].aisStartPoint->Attributes()->SetPointAspect(myMaker);
-        currentRobot->myweldSeam[i].aisEndPoint->Attributes()->SetPointAspect(myMaker);
+        if (!seam.aisLine.IsNull())
+            view_->getContext()->Remove(seam.aisLine, Standard_False);
     }
-    comboxTextChanged(ui->comboBox->currentText());
-    currentRobot->myweldSeam.clear();
-    for(int i=0;i<currentRobot->equipment.size();i++)
+    robot_->myweldSeam.clear();
+    for (robot *model : robot_->equipment)
     {
-        currentRobot->equipment[i]->myweldSeam.clear();
+        if (!model)
+            continue;
+        model->myweldSeam.clear();
+        model->myweldTaskInfo.clear();
     }
-    myOccView->Redraw();
+    if (active_ >= 0)
+    {
+        selectWorkpiece(active_);
+        emit seamsChanged();
+    }
 }
+
 void WeldInformation::closeEvent(QCloseEvent *event)
 {
-    disconnect(connection);
-    QMap<QString,QMap<int,Handle(AIS_Point)>>::const_iterator it;
-    for(it=allPointMap.constBegin();it!=allPointMap.constEnd();++it)
-    {
-        if(it.key()==ui->comboBox->currentText())
-        {
-            QMap<int,Handle(AIS_Point)>::const_iterator itt;
-            for(itt=it.value().constBegin();itt!=it.value().constEnd();++itt)
-            {
-                myOccView->getContext()->Remove(itt.value(),Standard_False);
-            }
-        }
-    }
-    myOccView->getContext()->Remove(tempLine,Standard_True);
+    hideMarkers();
+    if (view_)
+        view_->Redraw();
+    QMainWindow::closeEvent(event);
 }

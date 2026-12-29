@@ -1,91 +1,45 @@
-﻿#include "teachwidget.h"
-#include "QHeaderView"
-#pragma execution_character_set("utf-8")
-teachWidget::teachWidget(QWidget *parent, robot* currentRobot, int flag) : QWidget(parent)
+#include "teachwidget.h"
+#include "changenum.h"
+#include "changet0.h"
+
+#include <QHeaderView>
+#include <QTableWidget>
+#include <QVBoxLayout>
+
+teachWidget::teachWidget(QWidget *parent, robot &arm, Panel panel) : QWidget(parent)
 {
-    if(flag==1)
-    {
-        QTableWidget *TableQWidget=new QTableWidget(currentRobot->DOF+1,2,this);
-        TableQWidget->verticalHeader()->hide();      //隐藏行表头
-        TableQWidget->horizontalHeader()->hide();    //隐藏列表头
-        for(int i=0;i<=currentRobot->DOF;i++){
-            QTableWidgetItem *headerItem = new QTableWidgetItem("关节" + QString::number(i));
-            headerItem->setTextAlignment(Qt::AlignCenter);
-            TableQWidget->setItem(i, 0, headerItem);
-        }
-        TableQWidget->resize(460,800);
-        TableQWidget->horizontalHeader()->resizeSection(0,70);
-        TableQWidget->horizontalHeader()->resizeSection(1,390);
-
-        changeT0 *t0=new changeT0(this,currentRobot);
-        TableQWidget->setCellWidget(0,1,t0);
-        q1 = new ChangeNum(this,currentRobot,"°",1);
-        q2 = new ChangeNum(this,currentRobot,"°",2);
-        q3 = new ChangeNum(this,currentRobot,"°",3);
-        q4 = new ChangeNum(this,currentRobot,"°",4);
-        q5 = new ChangeNum(this,currentRobot,"°",5);
-        q6 = new ChangeNum(this,currentRobot,"°",6);
-        TableQWidget->setCellWidget(1,1,q1);
-        TableQWidget->setCellWidget(2,1,q2);
-        TableQWidget->setCellWidget(3,1,q3);
-        TableQWidget->setCellWidget(4,1,q4);
-        TableQWidget->setCellWidget(5,1,q5);
-        TableQWidget->setCellWidget(6,1,q6);
-//        for(int i=1;i<=currentRobot->DOF;i++)
-//        {
-//            ChangeNum *q0=new ChangeNum(this,currentRobot,"°",i);
-
-//            TableQWidget->setCellWidget(i,1,q0);
-//        }
-//        q=new ChangeNum(this,currentRobot,"°",1);
+    const bool joints = panel == Panel::Joints;
+    auto *table = new QTableWidget(joints ? 7 : 6, 2, this);
+    auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0,0,0,0);
+    layout->addWidget(table);
+    table->verticalHeader()->hide();
+    table->horizontalHeader()->hide();
+    table->verticalHeader()->setDefaultSectionSize(48);
+    table->horizontalHeader()->resizeSection(0,70);
+    table->horizontalHeader()->setStretchLastSection(true);
+    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    const auto addRow = [table](int row, const QString &label, QWidget *editor) {
+        auto *item = new QTableWidgetItem(label);
+        item->setTextAlignment(Qt::AlignCenter);
+        table->setItem(row,0,item);
+        table->setCellWidget(row,1,editor);
+    };
+    if (joints) {
+        auto *base = new changeT0(this, arm);
+        connect(base, &changeT0::baseMoved, this, &teachWidget::baseMoved);
+        addRow(0,tr("基座"),base);
     }
-    else
-    {
-        QTableWidget *TableQWidget=new QTableWidget(6,2,this);
-        TableQWidget->verticalHeader()->hide();      //隐藏行表头
-        TableQWidget->horizontalHeader()->hide();    //隐藏列表头
-        QTableWidgetItem *item1 = new QTableWidgetItem("X");
-        QTableWidgetItem *item2 = new QTableWidgetItem("Y");
-        QTableWidgetItem *item3 = new QTableWidgetItem("Z");
-        QTableWidgetItem *item4 = new QTableWidgetItem("EX");
-        QTableWidgetItem *item5 = new QTableWidgetItem("EY");
-        QTableWidgetItem *item6 = new QTableWidgetItem("EZ");
-        item1->setTextAlignment(Qt::AlignCenter);
-        item2->setTextAlignment(Qt::AlignCenter);
-        item3->setTextAlignment(Qt::AlignCenter);
-        item4->setTextAlignment(Qt::AlignCenter);
-        item5->setTextAlignment(Qt::AlignCenter);
-        item6->setTextAlignment(Qt::AlignCenter);
-        TableQWidget->setItem(0,0,item1);
-        TableQWidget->setItem(1,0,item2);
-        TableQWidget->setItem(2,0,item3);
-        TableQWidget->setItem(3,0,item4);
-        TableQWidget->setItem(4,0,item5);
-        TableQWidget->setItem(5,0,item6);
-        TableQWidget->resize(460,800);
-        TableQWidget->horizontalHeader()->resizeSection(0,70);
-        TableQWidget->horizontalHeader()->resizeSection(1,390);
-        q1=new ChangeNum(this,currentRobot,"mm",-1,0);
-        q2=new ChangeNum(this,currentRobot,"mm",-1,1);
-        q3=new ChangeNum(this,currentRobot,"mm",-1,2);
-        q4=new ChangeNum(this,currentRobot,"°",-2,0);
-        q5=new ChangeNum(this,currentRobot,"°",-2,1);
-        q6=new ChangeNum(this,currentRobot,"°",-2,2);
-        TableQWidget->setCellWidget(0,1,q1);
-        TableQWidget->setCellWidget(1,1,q2);
-        TableQWidget->setCellWidget(2,1,q3);
-        TableQWidget->setCellWidget(3,1,q4);
-        TableQWidget->setCellWidget(4,1,q5);
-        TableQWidget->setCellWidget(5,1,q6);
-//        for(int i=0;i<3;i++)
-//        {
-//            ChangeNum *q0=new ChangeNum(this,currentRobot,"mm",-1,i);
-//            TableQWidget->setCellWidget(i,1,q0);
-//        }
-//        for(int i=3;i<6;i++)
-//        {
-//            ChangeNum *q0=new ChangeNum(this,currentRobot,"°",-2,i);
-//            TableQWidget->setCellWidget(i,1,q0);
-//        }
+    const QStringList labels = {"X","Y","Z","EX","EY","EZ"};
+    for (int i=0; i<6; ++i) {
+        using Mode = ChangeNum::Mode;
+        const Mode mode = joints ? Mode::Joint : (i<3 ? Mode::Translation : Mode::Rotation);
+        editors[i] = new ChangeNum(this,arm,mode,joints ? i : i%3);
+        addRow(joints ? i+1 : i, joints ? tr("关节%1").arg(i+1) : labels[i], editors[i]);
     }
+}
+
+void teachWidget::setValue(int index, double value)
+{
+    editors.at(index)->setNum(value);
 }

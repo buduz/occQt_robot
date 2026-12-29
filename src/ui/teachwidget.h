@@ -1,21 +1,22 @@
-﻿#ifndef TEACHWIDGET_H
-#define TEACHWIDGET_H
+#pragma once
 
 #include <QWidget>
-#include <robot.h>
-#include <QTableWidget>
-#include <QTableWidgetItem>
-#include <changenum.h>
-#include <changet0.h>
+#include <array>
+
+class ChangeNum;
+class robot;
+
 class teachWidget : public QWidget
 {
     Q_OBJECT
 public:
-    explicit teachWidget(QWidget *parent = nullptr,robot* currentRobot = nullptr,int flag = 1);
+    enum class Panel { Joints, Pose };
+    teachWidget(QWidget *parent, robot &arm, Panel panel);
+    void setValue(int index, double value);
 
-    ChangeNum *q1,*q2,*q3,*q4,*q5,*q6;
 signals:
+    void baseMoved();
 
+private:
+    std::array<ChangeNum*,6> editors;
 };
-
-#endif // TEACHWIDGET_H

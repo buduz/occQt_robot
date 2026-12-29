@@ -1,231 +1,134 @@
-﻿#include "configurationreader.h"
+#include "configurationreader.h"
+
+#include <QCoreApplication>
+#include <QDir>
 #include <QFile>
-#include <QDebug>
-ConfigurationReader::ConfigurationReader(const QString& configFile): configFile(configFile) {}
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
+#include <QtMath>
+#include <stdexcept>
 
-void ConfigurationReader::init(){
-    QFile file(configFile);
-    if(!file.open(QFile::ReadOnly | QFile::Text)){
-        qDebug()<<"can't open error";
-        return;
+namespace {
+[[noreturn]] void fail(const QString &path, const QString &reason)
+{
+    throw std::runtime_error((path + ": " + reason).toStdString());
+}
+
+QJsonObject readObject(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        fail(path, file.errorString());
+    QJsonParseError error;
+    const auto doc = QJsonDocument::fromJson(file.readAll(), &error);
+    if (error.error != QJsonParseError::NoError)
+        fail(path, error.errorString());
+    if (!doc.isObject())
+        fail(path, "Expected a JSON object");
+    return doc.object();
+}
+
+QVector<double> numbers(const QJsonValue &value, int count, const QString &field, double scale = 1)
+{
+    const auto array = value.toArray();
+    if (array.size() != count)
+        fail(field, QString("Expected %1 numbers").arg(count));
+    QVector<double> result;
+    for (const auto &element : array) {
+        const double number = element.toDouble() * scale;
+        if (!element.isDouble() || !qIsFinite(number))
+            fail(field, "Expected a finite number");
+        result.append(number);
     }
-    // 读取文件的全部内容
-    QByteArray str=file.readAll();
-    file.close();
+    return result;
+}
 
-    // QJsonParseError类用于在Json解析期间报告错误
-    QJsonParseError jsonError;
-    // 将json解析为UTF-8编码的json文档，并从中创建一个QJsonDocument
-    // 如果解析成功，返回QJsonDocument,否则返回null
-    QJsonDocument doc=QJsonDocument::fromJson(str,&jsonError);
-    // 判断是否解析失败
-    if(jsonError.error != QJsonParseError::NoError){
-        qDebug()<<"Json formatting error!"<<jsonError.error;
-        return;
+gp_Trsf readPose(const QJsonArray &rows, const QString &path)
+{
+    if (rows.size() != 4)
+        fail(path, "Expected a 4x4 T0 matrix");
+    QVector<double> t;
+    for (const auto &row : rows)
+        t += numbers(row, 4, path + ": T0");
+    if (t[12] != 0 || t[13] != 0 || t[14] != 0 || t[15] != 1)
+        fail(path, "Invalid homogeneous row in T0");
+    // Some supplied tool rotations are rounded to four decimal places.
+    const gp_XYZ x(t[0], t[1], t[2]), y(t[4], t[5], t[6]), z(t[8], t[9], t[10]);
+    if (qAbs(x.Modulus()-1) > 1e-3 || qAbs(y.Modulus()-1) > 1e-3 ||
+        qAbs(x.Dot(y)) > 1e-3 || (x.Crossed(y)-z).Modulus() > 1e-3)
+        fail(path, "T0 must contain a proper rotation");
+    gp_Trsf pose;
+    pose.SetValues(t[0],t[1],t[2],t[3], t[4],t[5],t[6],t[7], t[8],t[9],t[10],t[11]);
+    return pose;
+}
+} // namespace
+
+ModelConfig ModelConfig::load(const QString &path)
+{
+    const auto json = readObject(path);
+    ModelConfig config;
+    config.robotName = json["name"].toString().trimmed();
+    config.modelKind = json["modelkind"].toString();
+    config.modelFileType = json["modelFileType"].toString();
+    config.DOF = json["DOF"].toInt(-1);
+    if (config.robotName.isEmpty() || (config.modelKind != "robot" &&
+        config.modelKind != "endtool" && config.modelKind != "equipment"))
+        fail(path, "Invalid name or modelkind");
+    const auto type = config.modelFileType.toLower();
+    if (type != "stl" && type != "step")
+        fail(path, "Unsupported modelFileType");
+    const bool arm = config.modelKind == "robot";
+    if (config.DOF != (arm ? 6 : 0))
+        fail(path, "Expected DOF 6 for arms and 0 for tools and workpieces");
+    config.T0 = readPose(json["T0"].toArray(), path);
+    if (!arm)
+        return config;
+
+    config.kind = json["kind"].toString();
+    if (config.kind != "RRRRRR")
+        fail(path, "Expected six revolute joints");
+    const auto dh = json["DH"].toObject();
+    config.theta = numbers(dh["theta"], 6, path + ": DH.theta", M_PI);
+    config.alpha = numbers(dh["alpha"], 6, path + ": DH.alpha", M_PI);
+    config.a = numbers(dh["a"], 6, path + ": DH.a");
+    config.d = numbers(dh["d"], 6, path + ": DH.d");
+    config.velmax = numbers(json["velmax"], 6, path + ": velmax", M_PI/180);
+    config.linear_velmax = json.value("linearVelmax").toDouble(json.contains("linearVelmax") ? -1 : 1);
+    const auto limits = json["maxangle"].toArray();
+    if (limits.size() != 6 || config.linear_velmax <= 0)
+        fail(path, "Invalid maxangle or linearVelmax");
+    for (int i=0; i<6; ++i) {
+        const auto range = numbers(limits[i], 2, path + ": maxangle");
+        if (range[0] >= range[1] || config.velmax[i] <= 0)
+            fail(path, QString("Invalid limits for joint %1").arg(i+1));
+        config.maxangle.append(range);
     }
-    rootObj=doc.object();
-//    //根据键获得值
-//    QJsonValue nameValue=rootObj.value("name");
-//    if(rootObj.contains("name")){
-//        qDebug()<<"name="<<nameValue.toString();
-//    }
-
-//    QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
-//    file.close();
-//    return doc.object();
+    return config;
 }
 
-QString ConfigurationReader::readRobotname()
+void ModelConfig::savePose(const QString &path, const gp_Trsf &pose)
 {
-    QJsonValue nameValue=rootObj.value("name");
-    return nameValue.toString();
+    auto json = readObject(path);
+    QJsonArray rows;
+    for (int i=1; i<=3; ++i)
+        rows.append(QJsonArray{pose.Value(i,1),pose.Value(i,2),pose.Value(i,3),pose.Value(i,4)});
+    rows.append(QJsonArray{0,0,0,1});
+    json["T0"] = rows;
+    const auto data = QJsonDocument(json).toJson();
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit())
+        fail(path, file.errorString());
 }
 
-QString ConfigurationReader::readModelKind(void)
+QString modelDirectory()
 {
-    QJsonValue modelKindValue=rootObj.value("modelkind");
-    return modelKindValue.toString();
-}
-
-QString ConfigurationReader::readModelFileType(void)
-{
-    QJsonValue modelFileType=rootObj.value("modelFileType");
-    return modelFileType.toString();
-}
-
-QVector<Standard_Real> ConfigurationReader::readDH_theta()
-{
-    QVector<Standard_Real> thetaArray;
-    QJsonValue DHValue=rootObj.value("DH");
-    if(DHValue.type()==QJsonValue::Object){
-        QJsonObject DHObj=DHValue.toObject();
-        QJsonValue thetaValue = DHObj.value("theta");
-        // 判断是否是Array类型
-        if (thetaValue.type() == QJsonValue::Array) {
-            // 转换为QJsonArray类型
-            QJsonArray thetaArray1 = thetaValue.toArray();
-            for (int i = 0; i < thetaArray1.size(); i++) {
-                QJsonValue theta = thetaArray1.at(i);
-                thetaArray.append(theta.toDouble()*M_PI);
-            }
-        }
-    }
-    return thetaArray;
-}
-
-QVector<Standard_Real> ConfigurationReader::readDH_d(void)
-{
-    QVector<Standard_Real> dArray;
-    QJsonValue DHValue=rootObj.value("DH");
-    if(DHValue.type()==QJsonValue::Object){
-        QJsonObject DHObj=DHValue.toObject();
-        QJsonValue dValue = DHObj.value("d");
-        // 判断是否是Array类型
-        if (dValue.type() == QJsonValue::Array) {
-            // 转换为QJsonArray类型
-            QJsonArray dArray1 = dValue.toArray();
-            for (int i = 0; i < dArray1.size(); i++) {
-                QJsonValue theta = dArray1.at(i);
-                dArray.append(theta.toDouble());
-            }
-        }
-    }
-    return dArray;
-}
-
-QVector<Standard_Real> ConfigurationReader::readDH_a(void)
-{
-    QVector<Standard_Real> aArray;
-    QJsonValue DHValue=rootObj.value("DH");
-    if(DHValue.type()==QJsonValue::Object){
-        QJsonObject DHObj=DHValue.toObject();
-        QJsonValue aValue = DHObj.value("a");
-        // 判断是否是Array类型
-        if (aValue.type() == QJsonValue::Array) {
-            // 转换为QJsonArray类型
-            QJsonArray aArray1 = aValue.toArray();
-            for (int i = 0; i < aArray1.size(); i++) {
-                QJsonValue theta = aArray1.at(i);
-                aArray.append(theta.toDouble());
-            }
-        }
-    }
-    return aArray;
-}
-
-QVector<Standard_Real> ConfigurationReader::readDH_alpha(void)
-{
-    QVector<Standard_Real> alphaArray;
-    QJsonValue DHValue=rootObj.value("DH");
-    if(DHValue.type()==QJsonValue::Object){
-        QJsonObject DHObj=DHValue.toObject();
-        QJsonValue alphaValue = DHObj.value("alpha");
-        // 判断是否是Array类型
-        if (alphaValue.type() == QJsonValue::Array) {
-            // 转换为QJsonArray类型
-            QJsonArray alphaArray1 = alphaValue.toArray();
-            for (int i = 0; i < alphaArray1.size(); i++) {
-                QJsonValue theta = alphaArray1.at(i);
-                alphaArray.append(theta.toDouble()*M_PI);
-            }
-        }
-    }
-    return alphaArray;
-}
-
-Standard_Real ConfigurationReader::readDOF(void)
-{
-    QJsonValue DOFValue=rootObj.value("DOF");
-    return DOFValue.toInt();
-}
-
-QString ConfigurationReader::readKind()
-{
-    QJsonValue kindValue=rootObj.value("kind");
-    return kindValue.toString();
-}
-
-QVector<Standard_Real> ConfigurationReader::readMaxangle(int flag)
-{
-    QVector<Standard_Real> maxangle;
-    // 根键获取值
-    QJsonValue maxangleValue = rootObj.value("maxangle");
-    // 判断类型是否是数组类型
-    if (maxangleValue.type() == QJsonValue::Array) {
-        // 转换成数组类型
-        QJsonArray maxangleArray = maxangleValue.toArray();
-        // 遍历数组
-
-        // 获取数组的第一个元素，类型是QJsonValue
-        QJsonValue maxangleValueChild = maxangleArray.at(flag);
-        // 判断是不是数组类型
-        if (maxangleValueChild.type() == QJsonValue::Array) {
-            // 转换成数组类型
-            QJsonArray maxangleArr = maxangleValueChild.toArray();
-
-            for (int i = 0; i < maxangleArr.size(); i++) {
-                QJsonValue maxangle1 = maxangleArr.at(i);
-                maxangle.append(maxangle1.toDouble());
-            }
-
-        }
-
-    }
-    return maxangle;
-
-}
-
-QVector<Standard_Real> ConfigurationReader::readVelmax(void)
-{
-    QVector<Standard_Real> velmaxArray;
-    QJsonValue velmaxValue = rootObj.value("velmax");
-    // 判断是否是Array类型
-    if (velmaxValue.type() == QJsonValue::Array) {
-        // 转换为QJsonArray类型
-        QJsonArray velmaxArray1 = velmaxValue.toArray();
-        for (int i = 0; i < velmaxArray1.size(); i++) {
-            QJsonValue velmax = velmaxArray1.at(i);
-            velmaxArray.append(velmax.toDouble()/180*M_PI);
-        }
-    }
-    return velmaxArray;
-}
-
-gp_Trsf ConfigurationReader::readT0(void)
-{
-    QVector<QVector<Standard_Real>> T0_VEC;
-    //QVector<Standard_Real> T0_ROW;
-    // 根键获取值
-    QJsonValue T0Value = rootObj.value("T0");
-    // 判断类型是否是数组类型
-    if (T0Value.type() == QJsonValue::Array) {
-        // 转换成数组类型
-        QJsonArray T0Array = T0Value.toArray();
-        // 遍历数组
-        // 获取数组的第一个元素，类型是QJsonValue
-        for(int flag=0;flag<4;flag++)
-        {
-            QJsonValue T0ValueChild = T0Array.at(flag);
-            // 判断是不是数组类型
-            if (T0ValueChild.type() == QJsonValue::Array) {
-                // 转换成数组类型
-                QJsonArray T0_row = T0ValueChild.toArray();
-
-                QVector<Standard_Real> T0_ROW;  //每行的向量初始化
-
-                for (int i = 0; i < T0_row.size(); i++) {
-                    QJsonValue element = T0_row.at(i);
-                    T0_ROW.append(element.toDouble());
-                }
-                T0_VEC.append(T0_ROW);
-            }
-        }
-    }
-//    gp_Trsf test;
-//    test.SetTranslation(gp_Vec(0,0,0));
-    gp_Trsf T0;
-    T0.SetValues(T0_VEC[0][0],T0_VEC[0][1],T0_VEC[0][2],T0_VEC[0][3],
-                 T0_VEC[1][0],T0_VEC[1][1],T0_VEC[1][2],T0_VEC[1][3],
-                 T0_VEC[2][0],T0_VEC[2][1],T0_VEC[2][2],T0_VEC[2][3]);
-    return T0;
+    const auto overridePath = qEnvironmentVariable("OCCQT_ROBOT_DIR");
+    if (!overridePath.isEmpty())
+        return QDir(overridePath).absolutePath();
+    const auto local = QDir(QCoreApplication::applicationDirPath()).filePath("Robot");
+    if (QDir(local).exists())
+        return local;
+    return QDir(QString::fromUtf8(OCCQT_SOURCE_DIR)).filePath("Robot");
 }

@@ -1,27 +1,18 @@
-﻿#include "occQt.h"
+#include "occQt.h"
 #include <QApplication>
-#include <QTextCodec>
+#include <QMessageBox>
+#include <Standard_Failure.hxx>
 
 int main(int argc, char *argv[])
 {
-    QApplication a(argc, argv);
-    //设置中文编码
-    #if (QT_VERSION <= QT_VERSION_CHECK(5,0,0))
-    #if _MSC_VER
-        QTextCodec *codec = QTextCodec::codecForName("gbk");
-    #else
-        QTextCodec *codec = QTextCodec::codecForName("utf-8");
-    #endif
-        QTextCodec::setCodecForLocale(codec);
-        QTextCodec::setCodecForCStrings(codec);
-        QTextCodec::setCodecForTr(codec);
-    #else
-        QTextCodec *codec = QTextCodec::codecForName("utf-8");
-        QTextCodec::setCodecForLocale(codec);
-    #endif
-    occQt w;
-    w.setWindowTitle("occQt-robot");
-    w.show();
-
-    return a.exec();
+    QApplication app(argc, argv);
+    try {
+        occQt window;
+        window.setWindowTitle("occQt-robot");
+        window.show();
+        return app.exec();
+    } catch (const Standard_Failure &error) {
+        QMessageBox::critical(nullptr, "OpenCASCADE", QString::fromUtf8(error.GetMessageString()));
+        return 1;
+    }
 }

@@ -11,7 +11,7 @@ for(module, $$list(app io modeling network planning robot ui view welding)) {
     FORMS += $$files($$dir/*.ui)
 }
 RESOURCES += occqt.qrc
-INCLUDEPATH += $$PWD/eigen-3.4.0 $$PWD/eigen-3.4.0/Eigen
+INCLUDEPATH += $$PWD/eigen-3.4.0
 DEFINES += OCCQT_SOURCE_DIR=\\\"$$PWD\\\"
 
 # Override either path on the qmake command line for nonstandard SDK layouts.

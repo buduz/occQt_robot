@@ -323,7 +323,7 @@
      <item>
       <widget class="QPushButton" name="pushButton">
        <property name="text">
-        <string>save</string>
+        <string>添加焊缝</string>
        </property>
       </widget>
      </item>

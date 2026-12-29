@@ -1,37 +1,71 @@
-﻿#ifndef PTEXTRACT_H
-#define PTEXTRACT_H
-#include <QObject>
+#pragma once
+
+#include <QByteArray>
+#include <QHash>
+#include <QString>
 #include <QVector>
-struct everyEntity{
-    QString entity_ID;              //实体标识符
-    QString entity_Keyword;         //实体关键字
-    QVector<QString> entity_Attr;   //实体属性
+
+// STEP 中的实体编号与文件行号、界面点号相互独立。
+struct StepPoint
+{
+    int id;
+    double x, y, z; // mm
 };
-struct cartesianPoint{
-    int point_Id;
-    QString point_Name;
-    double x,y,z;
+
+struct StepSeam
+{
+    int startId, endId;
+    QString jointType;
 };
+
+struct StepWeldTask
+{
+    QString id, author, time;
+    QString current, voltage, speed;
+    QString workpieceMaterial, electrodeMaterial;
+    QVector<StepSeam> seams;
+};
+
+// 仅解析本项目所需的 B-Rep 顶点和附加焊接信息，保留模型原始字节。
 class PTExtract
 {
 public:
-    PTExtract(const QString& stepFile);
-    QVector<cartesianPoint> getPoint(void);
-    QVector<QString> getEntityAttr(QString line);
-    QString getEntityKeyword(QString in);
-    int startWeld=0;
-    int endWeld=0;
-    int entityNum=0;
-    QVector<QString> allTextLine;
-    QVector<everyEntity> entityInformation;
+    explicit PTExtract(const QString &filePath);
+    const QString &filePath() const
+    {
+        return filePath_;
+    }
+    const QString &error() const
+    {
+        return error_;
+    }
+    const QVector<StepPoint> &points() const
+    {
+        return points_;
+    }
+    int pointIndex(int id) const
+    {
+        return pointIndices_.value(id, -1);
+    }
+    bool hasTask() const
+    {
+        return hasTask_;
+    }
+    const StepWeldTask &task() const
+    {
+        return task_;
+    }
+    bool saveTask(const StepWeldTask &task, QString &error);
+
 private:
-    int dataProcess(QString str);
-    void extractPoint(int cartesianPointIndex);
-    bool ifHaveExist(int id);
-    QVector<QString> textLine;
-    bool isDataFlag=false;
-    bool isBRep=false;
-    QVector<QString> shellIndex;
-    QVector<cartesianPoint> point;
+    QString parse();
+    QString filePath_, error_;
+    QByteArray source_;
+    QVector<StepPoint> points_;
+    QHash<int, int> pointIndices_;
+    StepWeldTask task_;
+    bool hasTask_ = false;
+    int weldBegin_ = -1;
+    int weldEnd_ = -1;
+    int maxGeometryId_ = 0;
 };
-#endif // PTEXTRACT_H

@@ -44,8 +44,11 @@
         </item>
         <item>
          <widget class="QSpinBox" name="spinPort">
+          <property name="minimum">
+           <number>1</number>
+          </property>
           <property name="maximum">
-           <number>100000</number>
+           <number>65535</number>
           </property>
           <property name="value">
            <number>1200</number>
@@ -138,7 +141,7 @@
   <action name="actStop">
    <property name="icon">
     <iconset resource="../../occqt.qrc">
-     <normaloff>:/Mine/TCPServer/images/624.bmp</normaloff>:/Mine/TCPServer/images/624.bmp</iconset>
+     <normaloff>:/Resources/624.bmp</normaloff>:/Resources/624.bmp</iconset>
    </property>
    <property name="text">
     <string>停止监听</string>
@@ -150,7 +153,7 @@
   <action name="actClear">
    <property name="icon">
     <iconset resource="../../occqt.qrc">
-     <normaloff>:/Mine/TCPServer/images/212.bmp</normaloff>:/Mine/TCPServer/images/212.bmp</iconset>
+     <normaloff>:/Resources/212.bmp</normaloff>:/Resources/212.bmp</iconset>
    </property>
    <property name="text">
     <string>清空文本框</string>
@@ -162,7 +165,7 @@
   <action name="actQuit">
    <property name="icon">
     <iconset resource="../../occqt.qrc">
-     <normaloff>:/Mine/TCPServer/images/132.bmp</normaloff>:/Mine/TCPServer/images/132.bmp</iconset>
+     <normaloff>:/Resources/132.bmp</normaloff>:/Resources/132.bmp</iconset>
    </property>
    <property name="text">
     <string>退出</string>

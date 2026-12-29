@@ -134,7 +134,6 @@
     <property name="title">
      <string>测试</string>
     </property>
-    <addaction name="actiontest"/>
     <addaction name="actioninit"/>
     <addaction name="actionCollisionDetection"/>
    </widget>
@@ -361,11 +360,6 @@
   <action name="actionIRB120">
    <property name="text">
     <string>ABB_IRB120</string>
-   </property>
-  </action>
-  <action name="actiontest">
-   <property name="text">
-    <string>test</string>
    </property>
   </action>
   <action name="actionteach">
