@@ -15,6 +15,7 @@
 #include <QTableWidget>
 #include <QTimer>
 #include <QTreeWidget>
+#include <QWindow>
 #include <iostream>
 #include <stdexcept>
 
@@ -98,13 +99,16 @@ void run()
     require(window.findChildren<TeachPanel *>().size() == 2, "teach panels");
     const auto loadPiece = [&](bool accept)
     {
-        QTimer::singleShot(
-            0, &window,
-            [accept]
+        // Wait for the native dialog before closing it, including under Xvfb.
+        QTimer respond;
+        QObject::connect(
+            &respond, &QTimer::timeout, &window,
+            [accept, &respond]
             {
                 auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-                if (!dialog)
+                if (!dialog || !dialog->windowHandle() || !dialog->windowHandle()->isExposed())
                     return;
+                respond.stop();
                 auto *save = dialog->findChild<QCheckBox *>();
                 auto *buttons = dialog->findChild<QDialogButtonBox *>();
                 if (!save || !buttons)
@@ -115,6 +119,7 @@ void run()
                 save->setChecked(false);
                 buttons->button(accept ? QDialogButtonBox::Ok : QDialogButtonBox::Cancel)->click();
             });
+        respond.start(20);
         trigger("action01_2");
     };
     loadPiece(false);
