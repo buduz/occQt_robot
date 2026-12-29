@@ -14,7 +14,7 @@
    <string>occQt</string>
   </property>
   <property name="windowIcon">
-   <iconset resource="occqt.qrc">
+   <iconset resource="../../occqt.qrc">
     <normaloff>:/Resources/机器人.png</normaloff>:/Resources/机器人.png</iconset>
   </property>
   <widget class="QWidget" name="centralWidget"/>
@@ -171,7 +171,7 @@
     <bool>false</bool>
    </property>
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/Zoom.png</normaloff>:/Resources/Zoom.png</iconset>
    </property>
    <property name="text">
@@ -183,7 +183,7 @@
     <bool>false</bool>
    </property>
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/Pan.png</normaloff>:/Resources/Pan.png</iconset>
    </property>
    <property name="text">
@@ -198,7 +198,7 @@
     <bool>false</bool>
    </property>
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/Rotate.png</normaloff>:/Resources/Rotate.png</iconset>
    </property>
    <property name="text">
@@ -207,7 +207,7 @@
   </action>
   <action name="actionReset">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/Home.png</normaloff>:/Resources/Home.png</iconset>
    </property>
    <property name="text">
@@ -216,7 +216,7 @@
   </action>
   <action name="actionFitAll">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/FitAll.png</normaloff>:/Resources/FitAll.png</iconset>
    </property>
    <property name="text">
@@ -225,7 +225,7 @@
   </action>
   <action name="actionAbout">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/机器人.png</normaloff>:/Resources/机器人.png</iconset>
    </property>
    <property name="text">
@@ -234,7 +234,7 @@
   </action>
   <action name="actionBox">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/box.png</normaloff>:/Resources/box.png</iconset>
    </property>
    <property name="text">
@@ -243,7 +243,7 @@
   </action>
   <action name="actionCone">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/cone.png</normaloff>:/Resources/cone.png</iconset>
    </property>
    <property name="text">
@@ -252,7 +252,7 @@
   </action>
   <action name="actionSphere">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/sphere.png</normaloff>:/Resources/sphere.png</iconset>
    </property>
    <property name="text">
@@ -261,7 +261,7 @@
   </action>
   <action name="actionCylinder">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/cylinder.png</normaloff>:/Resources/cylinder.png</iconset>
    </property>
    <property name="text">
@@ -270,7 +270,7 @@
   </action>
   <action name="actionTorus">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/torus.png</normaloff>:/Resources/torus.png</iconset>
    </property>
    <property name="text">
@@ -279,7 +279,7 @@
   </action>
   <action name="actionFillet">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/fillet.png</normaloff>:/Resources/fillet.png</iconset>
    </property>
    <property name="text">
@@ -288,7 +288,7 @@
   </action>
   <action name="actionChamfer">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/chamfer.png</normaloff>:/Resources/chamfer.png</iconset>
    </property>
    <property name="text">
@@ -297,7 +297,7 @@
   </action>
   <action name="actionExtrude">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/extrude.png</normaloff>:/Resources/extrude.png</iconset>
    </property>
    <property name="text">
@@ -306,7 +306,7 @@
   </action>
   <action name="actionRevolve">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/revolve.png</normaloff>:/Resources/revolve.png</iconset>
    </property>
    <property name="text">
@@ -315,7 +315,7 @@
   </action>
   <action name="actionLoft">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/loft.png</normaloff>:/Resources/loft.png</iconset>
    </property>
    <property name="text">
@@ -324,7 +324,7 @@
   </action>
   <action name="actionCut">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/cut.png</normaloff>:/Resources/cut.png</iconset>
    </property>
    <property name="text">
@@ -333,7 +333,7 @@
   </action>
   <action name="actionFuse">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/fuse.png</normaloff>:/Resources/fuse.png</iconset>
    </property>
    <property name="text">
@@ -342,7 +342,7 @@
   </action>
   <action name="actionCommon">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/common.png</normaloff>:/Resources/common.png</iconset>
    </property>
    <property name="text">
@@ -351,7 +351,7 @@
   </action>
   <action name="actionHelix">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/helix.png</normaloff>:/Resources/helix.png</iconset>
    </property>
    <property name="text">
@@ -370,7 +370,7 @@
   </action>
   <action name="actionteach">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/示教器.png</normaloff>:/Resources/示教器.png</iconset>
    </property>
    <property name="text">
@@ -444,7 +444,7 @@
   </action>
   <action name="actionWeldInformation">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/点位信息.png</normaloff>:/Resources/点位信息.png</iconset>
    </property>
    <property name="text">
@@ -453,7 +453,7 @@
   </action>
   <action name="actiondeleteModel">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/树状图.png</normaloff>:/Resources/树状图.png</iconset>
    </property>
    <property name="text">
@@ -465,7 +465,7 @@
   </action>
   <action name="actionsetStartPoint">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/设置起点.png</normaloff>:/Resources/设置起点.png</iconset>
    </property>
    <property name="text">
@@ -474,7 +474,7 @@
   </action>
   <action name="actionsetEndPoint">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/设置终点.png</normaloff>:/Resources/设置终点.png</iconset>
    </property>
    <property name="text">
@@ -488,7 +488,7 @@
   </action>
   <action name="actionTransitionPoint">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/过度点.png</normaloff>:/Resources/过度点.png</iconset>
    </property>
    <property name="text">
@@ -497,7 +497,7 @@
   </action>
   <action name="actionpathPlanning">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/路径规划.png</normaloff>:/Resources/路径规划.png</iconset>
    </property>
    <property name="text">
@@ -511,7 +511,7 @@
   </action>
   <action name="actiontransmitPoint">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/发送.png</normaloff>:/Resources/发送.png</iconset>
    </property>
    <property name="text">
@@ -530,7 +530,7 @@
   </action>
   <action name="actionsimulate">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/运动.png</normaloff>:/Resources/运动.png</iconset>
    </property>
    <property name="text">
@@ -540,7 +540,7 @@
  </widget>
  <layoutdefault spacing="6" margin="11"/>
  <resources>
-  <include location="occqt.qrc"/>
+  <include location="../../occqt.qrc"/>
  </resources>
  <connections/>
 </ui>

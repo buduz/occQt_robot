@@ -1,0 +1,21 @@
+# Out-of-source builds, Qt Creator and local IDE state
+/build*/
+/cmake-build-*/
+/debug/
+/release/
+*.pro.user*
+*.creator.user*
+CMakeLists.txt.user*
+.qmake.stash
+/.cache/
+/.vscode/
+/.idea/
+*.obj
+*.o
+/moc_*.cpp
+/qrc_*.cpp
+/ui_*.h
+/Makefile*
+/occQt
+/occQt.exe
+/occQt-master.zip

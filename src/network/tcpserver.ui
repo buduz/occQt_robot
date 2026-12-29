@@ -125,7 +125,7 @@
   </widget>
   <action name="actStart">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/620.bmp</normaloff>:/Resources/620.bmp</iconset>
    </property>
    <property name="text">
@@ -137,7 +137,7 @@
   </action>
   <action name="actStop">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Mine/TCPServer/images/624.bmp</normaloff>:/Mine/TCPServer/images/624.bmp</iconset>
    </property>
    <property name="text">
@@ -149,7 +149,7 @@
   </action>
   <action name="actClear">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Mine/TCPServer/images/212.bmp</normaloff>:/Mine/TCPServer/images/212.bmp</iconset>
    </property>
    <property name="text">
@@ -161,7 +161,7 @@
   </action>
   <action name="actQuit">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Mine/TCPServer/images/132.bmp</normaloff>:/Mine/TCPServer/images/132.bmp</iconset>
    </property>
    <property name="text">
@@ -173,7 +173,7 @@
   </action>
   <action name="actionResend">
    <property name="icon">
-    <iconset resource="occqt.qrc">
+    <iconset resource="../../occqt.qrc">
      <normaloff>:/Resources/重新发送.png</normaloff>:/Resources/重新发送.png</iconset>
    </property>
    <property name="text">
@@ -185,7 +185,7 @@
   </action>
  </widget>
  <resources>
-  <include location="occqt.qrc"/>
+  <include location="../../occqt.qrc"/>
  </resources>
  <connections/>
 </ui>
